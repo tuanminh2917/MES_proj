@@ -1,0 +1,46 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/CMakeFiles/kleidiai"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/CMakeFiles/kleidiai.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/CMakeFiles/kleidiai-complete.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-build.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-configure.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-download.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-install.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-mkdir.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-patch.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-test.rule"
+		},
+		{
+			"file" : "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"kleidiai"
+		],
+		"name" : "kleidiai"
+	}
+}

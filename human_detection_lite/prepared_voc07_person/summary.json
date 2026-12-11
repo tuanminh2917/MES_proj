@@ -1,0 +1,28 @@
+{
+  "voc_dirs": [
+    "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/kagglehub/datasets/zaraks/pascal-voc-2007/versions/1/VOCtest_06-Nov-2007/VOCdevkit/VOC2007",
+    "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/kagglehub/datasets/zaraks/pascal-voc-2007/versions/1/VOCtrainval_06-Nov-2007/VOCdevkit/VOC2007",
+    "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/kagglehub/datasets/zaraks/pascal-voc-2007/versions/1/voctest_06-nov-2007/VOCdevkit/VOC2007",
+    "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/kagglehub/datasets/zaraks/pascal-voc-2007/versions/1/voctrainval_06-nov-2007/VOCdevkit/VOC2007"
+  ],
+  "splits": {
+    "trainval": {
+      "split": "trainval",
+      "output_file": "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/prepared_voc07_person/trainval.json",
+      "total_records": 5011,
+      "images_with_person": 2095,
+      "images_without_person": 2916,
+      "total_person_boxes": 5447,
+      "missing_files": 0
+    },
+    "test": {
+      "split": "test",
+      "output_file": "/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/prepared_voc07_person/test.json",
+      "total_records": 4952,
+      "images_with_person": 2097,
+      "images_without_person": 2855,
+      "total_person_boxes": 5227,
+      "missing_files": 0
+    }
+  }
+}

@@ -1,0 +1,14 @@
+# Target labels
+ fft2d-populate
+# Source files and their labels
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/CMakeFiles/fft2d-populate
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/CMakeFiles/fft2d-populate.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/CMakeFiles/fft2d-populate-complete.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/fft2d-populate-prefix/src/fft2d-populate-stamp/fft2d-populate-build.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/fft2d-populate-prefix/src/fft2d-populate-stamp/fft2d-populate-configure.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/fft2d-populate-prefix/src/fft2d-populate-stamp/fft2d-populate-download.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/fft2d-populate-prefix/src/fft2d-populate-stamp/fft2d-populate-install.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/fft2d-populate-prefix/src/fft2d-populate-stamp/fft2d-populate-mkdir.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/fft2d-populate-prefix/src/fft2d-populate-stamp/fft2d-populate-patch.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/fft2d-populate-prefix/src/fft2d-populate-stamp/fft2d-populate-test.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/fft2d-subbuild/fft2d-populate-prefix/src/fft2d-populate-stamp/fft2d-populate-update.rule

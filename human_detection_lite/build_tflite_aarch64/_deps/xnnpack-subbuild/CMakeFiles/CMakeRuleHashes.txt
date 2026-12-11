@@ -1,0 +1,11 @@
+# Hashes of file build rules.
+61ffc6ca4cacd663b8050cc820af014d /run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-build
+eb70341eb570617db33cc9e3efaee6a9 /run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-configure
+5d5c6e18f5d4b486fd3906d7e9449402 /run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-download
+a456410e69c0454bf2b11901e2aa3b19 /run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-install
+38bc43826a5dcfdab7b350bda8db6e3f /run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-mkdir
+e5f36550943056e62c98dbc5a8fca49b /run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-patch
+6d3e573f3ea189644d1b5301043872bf /run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-test
+593783a4ab251ac32c611284cccf3ce0 /run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-update
+f6ba3c572e879939146065c3f3d6407a CMakeFiles/xnnpack-populate
+0914178dec9323b93e1bf79c45edafc7 CMakeFiles/xnnpack-populate-complete

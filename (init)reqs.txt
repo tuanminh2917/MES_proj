@@ -1,0 +1,4 @@
+- Movement tracking: Recogise the presence of humans and thier movement
+- Notifiable Doorbell: notify the host about the presence of human when the door bell is pressed
+- Video call: allow the host and guest communicate through touch screen, camera and microphone.
+- Remote lock: remotely open the door

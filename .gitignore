@@ -1,0 +1,10 @@
+reports/
+human_detection_lite/*.pdf
+human_detection_lite/kagglehub/
+embedded-sfs/
+dev_note.md
+
+# Bỏ qua thư mục build và file cấu hình cá nhân của Qt Creator
+**/build/
+*.pro.user*
+CMakeLists.txt.user*

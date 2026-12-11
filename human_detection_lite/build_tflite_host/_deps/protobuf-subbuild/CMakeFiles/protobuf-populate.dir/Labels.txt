@@ -1,0 +1,14 @@
+# Target labels
+ protobuf-populate
+# Source files and their labels
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/protobuf-subbuild/CMakeFiles/protobuf-populate
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/protobuf-subbuild/CMakeFiles/protobuf-populate.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/_deps/protobuf-subbuild/CMakeFiles/protobuf-populate-complete.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/src/protobuf-populate-stamp/protobuf-populate-build.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/src/protobuf-populate-stamp/protobuf-populate-configure.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/src/protobuf-populate-stamp/protobuf-populate-download.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/src/protobuf-populate-stamp/protobuf-populate-install.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/src/protobuf-populate-stamp/protobuf-populate-mkdir.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/src/protobuf-populate-stamp/protobuf-populate-patch.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/src/protobuf-populate-stamp/protobuf-populate-test.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_host/src/protobuf-populate-stamp/protobuf-populate-update.rule

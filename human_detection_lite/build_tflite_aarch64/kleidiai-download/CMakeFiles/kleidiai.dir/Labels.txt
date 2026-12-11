@@ -1,0 +1,14 @@
+# Target labels
+ kleidiai
+# Source files and their labels
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/CMakeFiles/kleidiai
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/CMakeFiles/kleidiai.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/CMakeFiles/kleidiai-complete.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-build.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-configure.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-download.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-install.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-mkdir.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-patch.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-test.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/kleidiai-download/kleidiai-prefix/src/kleidiai-stamp/kleidiai-update.rule

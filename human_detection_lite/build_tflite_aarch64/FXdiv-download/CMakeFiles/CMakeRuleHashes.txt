@@ -1,0 +1,11 @@
+# Hashes of file build rules.
+5b72c92ef89e8c8ae31a7f4a982311f1 CMakeFiles/fxdiv
+4658b42aa4a2f0d3a6af416cf679cf73 CMakeFiles/fxdiv-complete
+2bee8c872bc451fe32f3cb4a8ce73cce fxdiv-prefix/src/fxdiv-stamp/fxdiv-build
+74435156868f793282123773bf26cb49 fxdiv-prefix/src/fxdiv-stamp/fxdiv-configure
+b7c7f6fbd37d422aaa7135e5d4aca6ca fxdiv-prefix/src/fxdiv-stamp/fxdiv-download
+b149c58dea6aa90423453de581bfcf01 fxdiv-prefix/src/fxdiv-stamp/fxdiv-install
+dda7f744fd4a1476d52a7ad140b82fbd fxdiv-prefix/src/fxdiv-stamp/fxdiv-mkdir
+2f053d76abdb5a6fd95abc0ca9799e78 fxdiv-prefix/src/fxdiv-stamp/fxdiv-patch
+92bc27c1e485f62021b945737cd88d23 fxdiv-prefix/src/fxdiv-stamp/fxdiv-test
+910c65cf3a3a30fb7c4503c999af91ae fxdiv-prefix/src/fxdiv-stamp/fxdiv-update

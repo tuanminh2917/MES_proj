@@ -1,0 +1,11 @@
+# Hashes of file build rules.
+f1df26220ab56c5d708c57a6defab45a CMakeFiles/fp16
+8b0e3fe60d05145b4565afdc8e296745 CMakeFiles/fp16-complete
+613cc66b8070a041b07380c9fa8e538d fp16-prefix/src/fp16-stamp/fp16-build
+62ea44f5bdc8cab0f109c637d5da5662 fp16-prefix/src/fp16-stamp/fp16-configure
+56f2390060b1482eefce12a5c11647fa fp16-prefix/src/fp16-stamp/fp16-download
+67128846de6bf01cb2fd67cbbbc8d490 fp16-prefix/src/fp16-stamp/fp16-install
+91bc8d09acc2f4ad5059621db5bf2962 fp16-prefix/src/fp16-stamp/fp16-mkdir
+7249e7487aab9f29dc6f53cf5c210076 fp16-prefix/src/fp16-stamp/fp16-patch
+7cd83fffde92981181b660307a992920 fp16-prefix/src/fp16-stamp/fp16-test
+2414f7006a41f19901f437ff3c5dd3b7 fp16-prefix/src/fp16-stamp/fp16-update

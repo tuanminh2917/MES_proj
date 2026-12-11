@@ -1,0 +1,14 @@
+# Target labels
+ fp16
+# Source files and their labels
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/CMakeFiles/fp16
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/CMakeFiles/fp16.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/CMakeFiles/fp16-complete.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/fp16-prefix/src/fp16-stamp/fp16-build.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/fp16-prefix/src/fp16-stamp/fp16-configure.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/fp16-prefix/src/fp16-stamp/fp16-download.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/fp16-prefix/src/fp16-stamp/fp16-install.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/fp16-prefix/src/fp16-stamp/fp16-mkdir.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/fp16-prefix/src/fp16-stamp/fp16-patch.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/fp16-prefix/src/fp16-stamp/fp16-test.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/FP16-download/fp16-prefix/src/fp16-stamp/fp16-update.rule

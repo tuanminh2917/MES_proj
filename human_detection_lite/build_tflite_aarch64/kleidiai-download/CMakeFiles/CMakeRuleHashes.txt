@@ -1,0 +1,11 @@
+# Hashes of file build rules.
+e52703d146c14901026d544bab596576 CMakeFiles/kleidiai
+7fbc2144f7b91bb8b15c93b048a9366e CMakeFiles/kleidiai-complete
+e9828a1a20e2d1e08769377cef8766c6 kleidiai-prefix/src/kleidiai-stamp/kleidiai-build
+0421989a26b382487cc0f29f772a03c9 kleidiai-prefix/src/kleidiai-stamp/kleidiai-configure
+e4e8f01f1ee74b211965893a8ef0bcd2 kleidiai-prefix/src/kleidiai-stamp/kleidiai-download
+35b0fa21168d5713b36b63f369df52f7 kleidiai-prefix/src/kleidiai-stamp/kleidiai-install
+04ff8b4708c4daf17d13d8a96ca15b18 kleidiai-prefix/src/kleidiai-stamp/kleidiai-mkdir
+459fba604b537c43b82bddb44891b940 kleidiai-prefix/src/kleidiai-stamp/kleidiai-patch
+ed433253b608b44d829f648b45a1b16f kleidiai-prefix/src/kleidiai-stamp/kleidiai-test
+bf7ba85ff800444310c2058762d1d332 kleidiai-prefix/src/kleidiai-stamp/kleidiai-update

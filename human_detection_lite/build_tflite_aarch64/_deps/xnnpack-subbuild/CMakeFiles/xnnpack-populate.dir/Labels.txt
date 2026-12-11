@@ -1,0 +1,14 @@
+# Target labels
+ xnnpack-populate
+# Source files and their labels
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/_deps/xnnpack-subbuild/CMakeFiles/xnnpack-populate
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/_deps/xnnpack-subbuild/CMakeFiles/xnnpack-populate.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/_deps/xnnpack-subbuild/CMakeFiles/xnnpack-populate-complete.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-build.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-configure.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-download.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-install.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-mkdir.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-patch.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-test.rule
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/src/xnnpack-populate-stamp/xnnpack-populate-update.rule

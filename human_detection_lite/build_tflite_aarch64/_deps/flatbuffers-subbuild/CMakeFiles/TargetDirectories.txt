@@ -1,0 +1,3 @@
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/_deps/flatbuffers-subbuild/CMakeFiles/flatbuffers-populate.dir
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/_deps/flatbuffers-subbuild/CMakeFiles/edit_cache.dir
+/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/_deps/flatbuffers-subbuild/CMakeFiles/rebuild_cache.dir

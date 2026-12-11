@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<body>
+  <pre id="log"></pre>
+  <script>
+    const log = (m) => (document.getElementById("log").textContent += m + "\n");
+    // Đổi 192.168.1.50 thành IP LAN của máy chạy server.js
+    const ws = new WebSocket("ws://192.168.1.62:8080");
+    ws.onopen = () => {
+      log("WS CONNECTED");
+      ws.send(JSON.stringify({ type: "test", msg: "hello from browser" }));
+    };
+    ws.onmessage = (e) => log("RECEIVED: " + e.data);
+    ws.onerror = () => log("WS ERROR");
+    ws.onclose = () => log("WS CLOSED");
+  </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/run/media/asus/Data/HUST/multimedia_embedded_systems/term_project/pi_person_project/build_tflite_aarch64/_deps/ml_dtypes-subbuild/cmake_install.cmake"
+	],
+	"Parallel" : false
+}
