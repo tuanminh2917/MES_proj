@@ -23,7 +23,9 @@ QImage RemoteImageProvider::requestImage(const QString &, QSize *size, const QSi
 }
 
 callcontroller::callcontroller(RemoteImageProvider *provider, QObject *parent)
-    : QObject(parent), m_provider(provider) {
+    : QObject(parent), m_provider(provider), m_pipeline(nullptr), m_webrtc(nullptr) {
+    gst_init(nullptr, nullptr);
+
     connect(&m_signaling, &signalingclient::connected, this, [this]() {
         emit statusChanged("Đã kết nối Signaling WebSocket");
     });
@@ -77,10 +79,10 @@ GstFlowReturn callcontroller::onNewSample(GstElement *sink, gpointer user_data) 
 }
 
 void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_data) {
+    Q_UNUSED(webrtc);
     auto *self = static_cast<callcontroller *>(user_data);
     if (GST_PAD_DIRECTION(pad) != GST_PAD_SRC) return;
 
-    // Lấy trực tiếp GstBin cấp cha của phần tử đang giữ pad để đảm bảo cùng cấp phân cấp
     GstObject *padParent = gst_object_get_parent(GST_OBJECT(pad));
     GstObject *targetBinObj = padParent ? gst_object_get_parent(padParent) : nullptr;
     GstBin *targetBin = targetBinObj ? GST_BIN(targetBinObj) : GST_BIN(self->m_pipeline);
@@ -96,12 +98,12 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
         encoding = gst_structure_get_string(st, "encoding-name");
     }
 
-    bool isNonVideo = (media && g_strcmp0(media, "video") != 0);
     bool isAuxStream = (encoding && (g_ascii_strcasecmp(encoding, "rtx") == 0 ||
                                      g_ascii_strcasecmp(encoding, "red") == 0 ||
                                      g_ascii_strcasecmp(encoding, "ulpfec") == 0));
 
-    if (isNonVideo || isAuxStream) {
+    // 1. Luồng phụ trợ (rtx/red/ulpfec) -> fakesink
+    if (isAuxStream) {
         if (caps) gst_caps_unref(caps);
         GstElement *fakesink = gst_element_factory_make("fakesink", nullptr);
         if (fakesink && targetBin) {
@@ -116,8 +118,39 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
         if (padParent) gst_object_unref(padParent);
         return;
     }
+
+    // 2. [MỚI] Luồng âm thanh (Opus) từ trình duyệt -> Loa màn hình HDMI (plughw:0,0)
+    if (media && g_strcmp0(media, "audio") == 0) {
+        if (caps) gst_caps_unref(caps);
+        GstElement *adepay = gst_element_factory_make("rtpopusdepay", nullptr);
+        GstElement *adec = gst_element_factory_make("opusdec", nullptr);
+        GstElement *aconv = gst_element_factory_make("audioconvert", nullptr);
+        GstElement *aresample = gst_element_factory_make("audioresample", nullptr);
+        GstElement *asink = gst_element_factory_make("alsasink", nullptr);
+
+        if (targetBin && adepay && adec && aconv && aresample && asink) {
+            g_object_set(asink, "device", "plughw:0,0", "sync", FALSE, nullptr);
+            gst_bin_add_many(targetBin, adepay, adec, aconv, aresample, asink, nullptr);
+            if (gst_element_link_many(adepay, adec, aconv, aresample, asink, nullptr)) {
+                gst_element_sync_state_with_parent(asink);
+                gst_element_sync_state_with_parent(aresample);
+                gst_element_sync_state_with_parent(aconv);
+                gst_element_sync_state_with_parent(adec);
+                gst_element_sync_state_with_parent(adepay);
+
+                GstPad *sinkPad = gst_element_get_static_pad(adepay, "sink");
+                gst_pad_link(pad, sinkPad);
+                gst_object_unref(sinkPad);
+            }
+        }
+        if (targetBinObj) gst_object_unref(targetBinObj);
+        if (padParent) gst_object_unref(padParent);
+        return;
+    }
+
     if (caps) gst_caps_unref(caps);
 
+    // 3. Luồng video (VP8) từ trình duyệt -> appsink (giữ nguyên)
     GstElement *depay = gst_element_factory_make("rtpvp8depay", nullptr);
     GstElement *dec = gst_element_factory_make("vp8dec", nullptr);
     GstElement *conv = gst_element_factory_make("videoconvert", nullptr);
@@ -125,8 +158,6 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
     GstElement *sink = gst_element_factory_make("appsink", nullptr);
 
     if (!targetBin || !depay || !dec || !conv || !capsfilter || !sink) {
-        QString missing = QString("Thiếu element: bin=%1 depay=%2 dec=%3")
-                              .arg(targetBin != nullptr).arg(depay != nullptr).arg(dec != nullptr);
         if (depay) gst_object_unref(depay);
         if (dec) gst_object_unref(dec);
         if (conv) gst_object_unref(conv);
@@ -134,9 +165,6 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
         if (sink) gst_object_unref(sink);
         if (targetBinObj) gst_object_unref(targetBinObj);
         if (padParent) gst_object_unref(padParent);
-        QMetaObject::invokeMethod(self, [self, missing]() {
-            emit self->statusChanged(missing);
-        }, Qt::QueuedConnection);
         return;
     }
 
@@ -153,9 +181,6 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
     if (!gst_element_link_many(depay, dec, conv, capsfilter, sink, nullptr)) {
         if (targetBinObj) gst_object_unref(targetBinObj);
         if (padParent) gst_object_unref(padParent);
-        QMetaObject::invokeMethod(self, [self]() {
-            emit self->statusChanged("Lỗi link nội bộ nhánh giải mã VP8");
-        }, Qt::QueuedConnection);
         return;
     }
 
@@ -167,32 +192,18 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
 
     GstPad *sinkPad = gst_element_get_static_pad(depay, "sink");
     GstPadLinkReturn ret = gst_pad_link(pad, sinkPad);
-
-    if (ret != GST_PAD_LINK_OK) {
-        GstObject *depayParent = gst_object_get_parent(GST_OBJECT(depay));
-        QString diag = QString("Lỗi pad (%1): padP=%2, bin=%3, depayP=%4")
-                           .arg(ret)
-                           .arg(padParent ? GST_OBJECT_NAME(padParent) : "null")
-                           .arg(targetBinObj ? GST_OBJECT_NAME(targetBinObj) : "null")
-                           .arg(depayParent ? GST_OBJECT_NAME(depayParent) : "null");
-        if (depayParent) gst_object_unref(depayParent);
-        gst_object_unref(sinkPad);
-        if (targetBinObj) gst_object_unref(targetBinObj);
-        if (padParent) gst_object_unref(padParent);
-        QMetaObject::invokeMethod(self, [self, diag]() {
-            emit self->statusChanged(diag);
-        }, Qt::QueuedConnection);
-        return;
-    }
-
     gst_object_unref(sinkPad);
+
     if (targetBinObj) gst_object_unref(targetBinObj);
     if (padParent) gst_object_unref(padParent);
 
-    QMetaObject::invokeMethod(self, [self]() {
-        emit self->statusChanged("Đang nhận luồng video từ peer...");
-    }, Qt::QueuedConnection);
+    if (ret == GST_PAD_LINK_OK) {
+        QMetaObject::invokeMethod(self, [self]() {
+            emit self->statusChanged("Đang nhận video & âm thanh từ peer...");
+        }, Qt::QueuedConnection);
+    }
 }
+
 void callcontroller::onNegotiationNeeded(GstElement *webrtc, gpointer user_data) {
     auto *self = static_cast<callcontroller *>(user_data);
     GstPromise *promise = gst_promise_new_with_change_func(
@@ -292,30 +303,39 @@ void callcontroller::onIceReceived(int sdpMLineIndex, const QString &candidate) 
 }
 
 void callcontroller::startCall() {
-    if (m_pipeline) return;
-
-    gst_init(nullptr, nullptr);
+    if (m_pipeline) {
+        hangUp();
+    }
 
     const char *desc =
         "webrtcbin name=webrtc stun-server=stun://stun.l.google.com:19302 "
         "v4l2src device=/dev/video0 ! video/x-raw,width=640,height=480,framerate=20/1 ! "
         "videoconvert ! vp8enc deadline=1 ! rtpvp8pay pt=96 ! "
-        "application/x-rtp,media=video,encoding-name=VP8,payload=96 ! webrtc.sink_0";
+        "application/x-rtp,media=video,encoding-name=VP8,payload=96 ! queue ! webrtc.sink_0 "
+        "alsasrc device=plughw:1,0 ! audioconvert ! audioresample ! "
+        "opusenc ! rtpopuspay pt=111 ! "
+        "application/x-rtp,media=audio,encoding-name=OPUS,payload=111 ! queue ! webrtc.sink_1";
 
-    GError *err = nullptr;
-    m_pipeline = gst_parse_launch(desc, &err);
-    if (!m_pipeline || err) {
-        emit statusChanged(QString("Lỗi pipeline: %1").arg(err ? err->message : "unknown"));
-        if (err) g_error_free(err);
+    GError *error = nullptr;
+    m_pipeline = gst_parse_launch(desc, &error);
+    if (!m_pipeline || error) {
+        QString errMsg = error ? QString::fromUtf8(error->message) : "Không tạo được pipeline";
+        if (error) g_error_free(error);
+        m_pipeline = nullptr;
+        emit statusChanged("Lỗi khởi tạo pipeline: " + errMsg);
         return;
     }
 
     m_webrtc = gst_bin_get_by_name(GST_BIN(m_pipeline), "webrtc");
-    g_signal_connect(m_webrtc, "pad-added", G_CALLBACK(onPadAdded), this);
+    if (!m_webrtc) {
+        emit statusChanged("Lỗi: Không tìm thấy element webrtc trong pipeline");
+        hangUp();
+        return;
+    }
+
     g_signal_connect(m_webrtc, "on-negotiation-needed", G_CALLBACK(onNegotiationNeeded), this);
     g_signal_connect(m_webrtc, "on-ice-candidate", G_CALLBACK(onIceCandidate), this);
-
-    emit statusChanged("Đang khởi tạo pipeline WebRTC...");
+    g_signal_connect(m_webrtc, "pad-added", G_CALLBACK(onPadAdded), this);
 
     GstBus *bus = gst_element_get_bus(m_pipeline);
     gst_bus_add_watch(bus, +[](GstBus *, GstMessage *msg, gpointer data) -> gboolean {
@@ -324,15 +344,9 @@ void callcontroller::startCall() {
             GError *err = nullptr;
             gchar *dbg = nullptr;
             gst_message_parse_error(msg, &err, &dbg);
-            qWarning() << "[GstBus ERROR]" << (err ? err->message : "") << (dbg ? dbg : "");
             QString errStr = QString("%1 (%2)")
                                  .arg(err ? QString::fromUtf8(err->message) : "Unknown error")
                                  .arg(dbg ? QString::fromUtf8(dbg).section('\n', 0, 1) : "");
-            QFile f("/tmp/err.txt");
-            if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-                f.write(errStr.toUtf8());
-                f.close();
-            }
             QMetaObject::invokeMethod(ctrl, [ctrl, errStr]() {
                 emit ctrl->statusChanged("Lỗi GStreamer: " + errStr);
             }, Qt::QueuedConnection);
@@ -344,6 +358,7 @@ void callcontroller::startCall() {
     gst_object_unref(bus);
 
     gst_element_set_state(m_pipeline, GST_STATE_PLAYING);
+    emit statusChanged("Đang gọi...");
 }
 
 void callcontroller::hangUp() {

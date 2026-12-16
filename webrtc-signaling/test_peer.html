@@ -29,13 +29,17 @@
     const log = (msg) => { logEl.textContent += msg + '\n'; logEl.scrollTop = logEl.scrollHeight; };
 
     async function startLocalCam() {
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        document.getElementById('localVideo').srcObject = localStream;
-        log('Đã bật webcam trên Host.');
-      } catch (e) {
-        log('Không mở được webcam Host (vẫn nhận được hình từ Pi): ' + e);
-      }
+        try {
+            // Sửa audio: false -> audio: true
+            localStream = await navigator.mediaDevices.getUserMedia({
+                video: true,
+                audio: true
+            });
+            document.getElementById('localVideo').srcObject = localStream;
+            log("Đã bật webcam và micro trên Host.");
+        } catch (err) {
+            log("Lỗi mở camera/micro Host: " + err.message);
+        }
     }
 
     function createPeerConnection() {
@@ -106,6 +110,20 @@
 
       ws.onerror = (e) => log('Lỗi WebSocket!');
       ws.onclose = () => log('Đã đóng WebSocket.');
+    }
+
+    async function startLocalCam() {
+        try {
+            // Sửa audio: false -> audio: true
+            localStream = await navigator.mediaDevices.getUserMedia({
+                video: true,
+                audio: true
+            });
+            document.getElementById('localVideo').srcObject = localStream;
+            log("Đã bật webcam và micro trên Host.");
+        } catch (err) {
+            log("Lỗi mở camera/micro Host: " + err.message);
+        }
     }
   </script>
 </body>
