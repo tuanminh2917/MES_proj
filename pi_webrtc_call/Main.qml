@@ -71,7 +71,7 @@ ApplicationWindow {
             TextField {
                 id: wsUrlInput
                 width: parent.width - 140
-                text: "ws://192.168.1.50:8080"
+                text: "ws://192.168.1.62:8080"
                 placeholderText: "ws://<IP_SIGNALING>:8080"
             }
 
@@ -83,18 +83,21 @@ ApplicationWindow {
 
         Rectangle {
             width: parent.width
-            height: 250
+            height: 720
             color: "#141414"
             border.color: "#333333"
             radius: 6
 
             Image {
                 id: remoteVideo
+                property int frameCounter: 0
+
                 anchors.fill: parent
                 anchors.margins: 4
                 fillMode: Image.PreserveAspectFit
                 cache: false
                 asynchronous: false
+                source: "image://remote/frame?" + frameCounter
             }
         }
 
@@ -123,6 +126,7 @@ ApplicationWindow {
         }
 
         function onRemoteFrameUpdated() {
+            remoteVideo.frameCounter++
             remoteVideo.source = ""
             remoteVideo.source = "image://remoteprovider/latest?t=" + Date.now()
         }

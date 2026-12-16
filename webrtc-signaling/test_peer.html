@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>WebRTC Test Peer - Pi Doorbell</title>
+  <style>
+    body { font-family: sans-serif; background: #1e1e1e; color: #eee; padding: 20px; }
+    video { width: 480px; height: 360px; background: #000; border: 1px solid #444; margin-right: 10px; }
+    input, button { padding: 8px 12px; font-size: 14px; margin-bottom: 10px; }
+    pre { background: #111; padding: 10px; max-height: 220px; overflow-y: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h2>WebRTC Peer (Máy Host)</h2>
+  <div>
+    <input id="wsUrl" type="text" value="ws://127.0.0.1:8080" size="30">
+    <button onclick="connectWS()">1. Kết nối Signaling</button>
+    <button onclick="startLocalCam()">2. Bật Camera Host (tùy chọn)</button>
+  </div>
+  <div>
+    <video id="remoteVideo" autoplay playsinline controls></video>
+    <video id="localVideo" autoplay playsinline muted></video>
+  </div>
+  <pre id="log"></pre>
+
+  <script>
+    let ws, pc, localStream;
+    const logEl = document.getElementById('log');
+    const log = (msg) => { logEl.textContent += msg + '\n'; logEl.scrollTop = logEl.scrollHeight; };
+
+    async function startLocalCam() {
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        document.getElementById('localVideo').srcObject = localStream;
+        log('Đã bật webcam trên Host.');
+      } catch (e) {
+        log('Không mở được webcam Host (vẫn nhận được hình từ Pi): ' + e);
+      }
+    }
+
+    function createPeerConnection() {
+      pc = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+      });
+
+      if (localStream) {
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      }
+
+      pc.ontrack = (event) => {
+        log('Đã nhận luồng video từ Raspberry Pi!');
+        document.getElementById('remoteVideo').srcObject = event.streams[0];
+      };
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate && ws && ws.readyState === WebSocket.OPEN) {
+          // Gửi định dạng chuẩn khớp với signalingclient
+          ws.send(JSON.stringify({
+            type: 'ice',
+            sdpMLineIndex: event.candidate.sdpMLineIndex,
+            candidate: event.candidate.candidate
+          }));
+        }
+      };
+
+      pc.onconnectionstatechange = () => log('Trạng thái WebRTC: ' + pc.connectionState);
+    }
+
+    function connectWS() {
+      const url = document.getElementById('wsUrl').value;
+      ws = new WebSocket(url);
+
+      ws.onopen = () => {
+        log('Đã kết nối Signaling Server: ' + url);
+        createPeerConnection();
+      };
+
+      ws.onmessage = async (event) => {
+        const raw = typeof event.data === 'string' ? event.data : await event.data.text();
+        log('Nhận từ WS: ' + raw.slice(0, 100) + '...');
+        const msg = JSON.parse(raw);
+
+        if (msg.type === 'offer') {
+          if (!pc) createPeerConnection();
+          const sdpText = msg.sdp || msg.data;
+          await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: sdpText }));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+
+          ws.send(JSON.stringify({
+            type: 'answer',
+            sdp: answer.sdp
+          }));
+          log('Đã gửi SDP Answer về Raspberry Pi!');
+        } else if (msg.type === 'ice' || msg.type === 'candidate') {
+          const candStr = msg.candidate || (msg.ice && msg.ice.candidate);
+          const mline = msg.sdpMLineIndex ?? msg.mlineindex ?? (msg.ice && msg.ice.sdpMLineIndex) ?? 0;
+          if (candStr && pc) {
+            await pc.addIceCandidate(new RTCIceCandidate({
+              candidate: candStr,
+              sdpMLineIndex: mline
+            }));
+          }
+        }
+      };
+
+      ws.onerror = (e) => log('Lỗi WebSocket!');
+      ws.onclose = () => log('Đã đóng WebSocket.');
+    }
+  </script>
+</body>
+</html>
