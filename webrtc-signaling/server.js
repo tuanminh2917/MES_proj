@@ -1,4 +1,5 @@
 const WebSocket = require("ws");
+const os = require("os");
 const wss = new WebSocket.Server({ port: 8080 });
 
 wss.on("connection", (ws) => {
@@ -12,4 +13,13 @@ wss.on("connection", (ws) => {
   });
 });
 
-console.log("Signaling WebSocket listening on ws://0.0.0.0:8080");
+const ipAddresses = Object.values(os.networkInterfaces())
+  .flat()
+  .filter((network) => network && network.family === "IPv4" && !network.internal)
+  .map((network) => network.address);
+
+console.log(
+  ipAddresses.length
+    ? `Signaling WebSocket listening on ${ipAddresses.map((ip) => `ws://${ip}:8080`).join(", ")}`
+    : "Signaling WebSocket listening, but no non-internal IPv4 address was found."
+);
