@@ -1,3 +1,4 @@
+# CMakeLists.txt
 cmake_minimum_required(VERSION 3.16)
 project(pi_webrtc_call VERSION 0.1 LANGUAGES CXX)
 
@@ -36,6 +37,8 @@ qt_add_qml_module(apppi_webrtc_call
     URI pi_webrtc_call
     QML_FILES
         Main.qml
+        WebRtcCallPage.qml
+        QML_FILES AiDetectionPage.qml
 )
 
 target_link_libraries(apppi_webrtc_call

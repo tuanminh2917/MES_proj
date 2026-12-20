@@ -1,92 +1,119 @@
+// Main.qml
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
-
 import QtQuick.VirtualKeyboard
-import QtQuick.Controls
 
 ApplicationWindow {
-    width: 800
-    height: 480
+    id: win
+    width: 1024
+    height: 600
     visible: true
-    title: "Raspberry Pi WebRTC Call"
+    title: "Pi Embedded Hub"
+    color: "#0d1117"
 
-    Column {
+    property string currentRoute: "call"
+
+    RowLayout {
         anchors.fill: parent
-        anchors.margins: 20
-        spacing: 12
+        spacing: 0
 
-        Label {
-            id: statusLabel
-            text: "Trạng thái: Sẵn sàng"
-            font.pixelSize: 20
-        }
-
-        Row {
-            spacing: 10
-            width: parent.width
-
-            TextField {
-                id: wsUrlInput
-                width: parent.width - 140
-                text: "ws://192.168.1.62:8080"
-                placeholderText: "ws://<IP_SIGNALING>:8080"
-            }
-
-            Button {
-                text: "Kết nối WS"
-                onClicked: callController.connectSignaling(wsUrlInput.text)
-            }
-        }
-
+        // Thanh điều hướng kiểu trang web
         Rectangle {
-            width: parent.width
-            height: 720
-            color: "#141414"
-            border.color: "#333333"
-            radius: 6
+            Layout.preferredWidth: 210
+            Layout.fillHeight: true
+            color: "#161b22"
 
-            Image {
-                id: remoteVideo
-                property int frameCounter: 0
-
+            ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 4
-                fillMode: Image.PreserveAspectFit
-                cache: false
-                asynchronous: false
-                source: frameCounter > 0 ? ("image://remoteprovider/frame?" + frameCounter) : ""
+                anchors.margins: 12
+                spacing: 8
+
+                Label {
+                    text: "CHỨC NĂNG"
+                    font.pixelSize: 12
+                    font.bold: true
+                    color: "#8b949e"
+                }
+
+                Button {
+                    text: "Cuộc gọi WebRTC"
+                    checkable: true
+                    checked: win.currentRoute === "call"
+                    Layout.fillWidth: true
+                    onClicked: win.currentRoute = "call"
+                }
+
+                Button {
+                    text: "Nhận diện AI"
+                    checkable: true
+                    checked: win.currentRoute === "ai"
+                    Layout.fillWidth: true
+                    onClicked: win.currentRoute = "ai"
+                }
+
+                Button {
+                    text: "Giám sát hệ thống"
+                    checkable: true
+                    checked: win.currentRoute === "monitor"
+                    Layout.fillWidth: true
+                    onClicked: win.currentRoute = "monitor"
+                }
+
+                Button {
+                    text: "Cài đặt & Mạng"
+                    checkable: true
+                    checked: win.currentRoute === "settings"
+                    Layout.fillWidth: true
+                    onClicked: win.currentRoute = "settings"
+                }
+
+                Item { Layout.fillHeight: true }
             }
         }
 
-        Row {
-            spacing: 16
+        // Vùng nội dung chính
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
 
-            Button {
-                text: "Bắt đầu gọi"
-                font.pixelSize: 18
-                onClicked: callController.startCall()
+            // Giữ trang gọi sống để không ngắt GStreamer/WebRTC khi chuyển tab
+            WebRtcCallPage {
+                id: callPage
+                anchors.fill: parent
+                visible: win.currentRoute === "call"
+                controller: callController   // Vế phải bây giờ trỏ đúng vào biến từ main.cpp
             }
 
-            Button {
-                text: "Ngắt cuộc gọi"
-                font.pixelSize: 18
-                onClicked: callController.hangUp()
+            Loader {
+                anchors.fill: parent
+                active: win.currentRoute === "ai"
+                sourceComponent: AiDetectionPage {
+                    controller: aiController
+                }
+            }
+
+            Loader {
+                anchors.fill: parent
+                active: win.currentRoute === "monitor"
+                source: "SystemMonitorPage.qml"
+            }
+
+            Loader {
+                anchors.fill: parent
+                active: win.currentRoute === "settings"
+                source: "SettingsPage.qml"
             }
         }
     }
 
-    Connections {
-        target: callController
-
-        function onStatusChanged(msg) {
-            statusLabel.text = "Trạng thái: " + msg
-        }
-
-        function onRemoteFrameUpdated() {
-            remoteVideo.frameCounter++
-            remoteVideo.source = ""
-            remoteVideo.source = "image://remoteprovider/latest?t=" + Date.now()
-        }
+    // VirtualKeyboard neo gọn dưới đáy khi cần
+    InputPanel {
+        id: inputPanel
+        z: 99
+        x: 0
+        width: win.width
+        y: active ? win.height - height : win.height
+        visible: active
     }
 }

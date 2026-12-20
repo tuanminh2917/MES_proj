@@ -1,0 +1,93 @@
+// WebRTCCallPage.qml
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+
+Item {
+    id: root
+    required property var controller
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 16
+        spacing: 12
+
+        Label {
+            id: statusLabel
+            text: "Trạng thái: Sẵn sàng"
+            font.pixelSize: 18
+            color: "#e6edf3"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            TextField {
+                id: wsUrlInput
+                Layout.fillWidth: true
+                text: "ws://192.168.1.62:8080"
+                placeholderText: "ws://<IP_SIGNALING>:8080"
+                color: "#ffffff"
+                background: Rectangle {
+                    color: "#1f242c"
+                    border.color: "#3b4350"
+                    radius: 4
+                }
+            }
+
+            Button {
+                text: "Kết nối WS"
+                onClicked: root.controller.connectSignaling(wsUrlInput.text)
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            color: "#141414"
+            border.color: "#333333"
+            radius: 6
+
+            Image {
+                id: remoteVideo
+                anchors.fill: parent
+                anchors.margins: 4
+                fillMode: Image.PreserveAspectFit
+                cache: false
+                asynchronous: false
+                source: ""
+            }
+        }
+
+        RowLayout {
+            spacing: 16
+
+            Button {
+                text: "Bắt đầu gọi"
+                font.pixelSize: 16
+                onClicked: root.controller.startCall()
+            }
+
+            Button {
+                text: "Ngắt cuộc gọi"
+                font.pixelSize: 16
+                onClicked: root.controller.hangUp()
+            }
+        }
+    }
+
+    Connections {
+        target: root.controller
+
+        function onStatusChanged(msg) {
+            statusLabel.text = "Trạng thái: " + msg
+        }
+
+        function onRemoteFrameUpdated() {
+            if (!root.visible)
+                return
+            remoteVideo.source = "image://remoteprovider/latest?t=" + Date.now()
+        }
+    }
+}

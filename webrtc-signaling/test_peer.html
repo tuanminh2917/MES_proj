@@ -24,23 +24,12 @@
   <pre id="log"></pre>
 
   <script>
+    const host = window.location.hostname || '127.0.0.1';
+    document.getElementById('wsUrl').value = `ws://${host}:8080`;
+
     let ws, pc, localStream;
     const logEl = document.getElementById('log');
     const log = (msg) => { logEl.textContent += msg + '\n'; logEl.scrollTop = logEl.scrollHeight; };
-
-    async function startLocalCam() {
-        try {
-            // Sửa audio: false -> audio: true
-            localStream = await navigator.mediaDevices.getUserMedia({
-                video: true,
-                audio: true
-            });
-            document.getElementById('localVideo').srcObject = localStream;
-            log("Đã bật webcam và micro trên Host.");
-        } catch (err) {
-            log("Lỗi mở camera/micro Host: " + err.message);
-        }
-    }
 
     function createPeerConnection() {
       pc = new RTCPeerConnection({
@@ -52,13 +41,12 @@
       }
 
       pc.ontrack = (event) => {
-        log('Đã nhận luồng video từ Raspberry Pi!');
+        log('Đã nhận luồng media từ Raspberry Pi!');
         document.getElementById('remoteVideo').srcObject = event.streams[0];
       };
 
       pc.onicecandidate = (event) => {
         if (event.candidate && ws && ws.readyState === WebSocket.OPEN) {
-          // Gửi định dạng chuẩn khớp với signalingclient
           ws.send(JSON.stringify({
             type: 'ice',
             sdpMLineIndex: event.candidate.sdpMLineIndex,
@@ -108,22 +96,21 @@
         }
       };
 
-      ws.onerror = (e) => log('Lỗi WebSocket!');
+      ws.onerror = () => log('Lỗi WebSocket!');
       ws.onclose = () => log('Đã đóng WebSocket.');
     }
 
     async function startLocalCam() {
-        try {
-            // Sửa audio: false -> audio: true
-            localStream = await navigator.mediaDevices.getUserMedia({
-                video: true,
-                audio: true
-            });
-            document.getElementById('localVideo').srcObject = localStream;
-            log("Đã bật webcam và micro trên Host.");
-        } catch (err) {
-            log("Lỗi mở camera/micro Host: " + err.message);
-        }
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        document.getElementById('localVideo').srcObject = localStream;
+        log("Đã bật webcam và micro trên Host.");
+      } catch (err) {
+        log("Lỗi mở camera/micro Host: " + err.message);
+      }
     }
   </script>
 </body>
