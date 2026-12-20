@@ -305,6 +305,7 @@ void callcontroller::onIceReceived(int sdpMLineIndex, const QString &candidate) 
 }
 
 void callcontroller::startCall() {
+    emit callStarting(); // phát tín hiệu
     if (m_pipeline) {
         hangUp();
     }

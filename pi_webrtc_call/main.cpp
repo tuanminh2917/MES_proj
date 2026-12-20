@@ -2,6 +2,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include "callcontroller.h"
+#include "aicontroller.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -16,6 +17,18 @@ int main(int argc, char *argv[]) {
     // Ví dụ mở rộng sau này:
     // SystemMonitorController monitor;
     // engine.rootContext()->setContextProperty("systemMonitor", &monitor);
+
+    auto *aiProvider = new RemoteImageProvider();
+    AiController aiController(aiProvider);
+
+    // Tự động tắt cuộc gọi khi bật AI và tắt AI khi gọi WebRTC
+    QObject::connect(&aiController, &AiController::detectionStarting,
+                     &controller, &callcontroller::hangUp, Qt::DirectConnection);
+    QObject::connect(&controller, &callcontroller::callStarting,
+                     &aiController, &AiController::stopDetection, Qt::DirectConnection);
+
+    engine.addImageProvider("aiprovider", aiProvider);
+    engine.rootContext()->setContextProperty("aiController", &aiController);
 
     QObject::connect(
         &engine,

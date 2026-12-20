@@ -31,6 +31,7 @@ public:
 signals:
     void statusChanged(const QString &msg);
     void remoteFrameUpdated();
+    void callStarting();
 
 private:
     static GstFlowReturn onNewSample(GstElement *sink, gpointer user_data);

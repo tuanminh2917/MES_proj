@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 Item {
     id: root
     required property var controller
+    property bool cameraVisible: false
 
     // Mảng kết quả từ C++: [{ x, y, w, h, label, score }] (tọa độ chuẩn hóa 0..1)
     property var detections: []
@@ -83,6 +84,7 @@ Item {
                 cache: false
                 asynchronous: false
                 source: ""
+                visible: root.cameraVisible
 
                 // Vẽ các hộp nhận diện đè đúng lên vùng ảnh thực tế (paintedWidth/paintedHeight)
                 Item {
@@ -144,6 +146,37 @@ Item {
                 color: "#e6edf3"
             }
         }
+
+        // Thanh hiển thị tóm tắt kết quả suy luận + nút gửi SMS
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 44
+                    color: "#161b22"
+                    border.color: "#30363d"
+                    radius: 6
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 8
+                        spacing: 12
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Kết quả mô hình: " + root.lastSummary
+                            font.pixelSize: 15
+                            color: "#e6edf3"
+                            elide: Text.ElideRight
+                        }
+
+                        Button {
+                            text: "Gửi SMS cảnh báo"
+                            font.pixelSize: 14
+                            onClicked: root.controller.sendSmsAlert(
+                                           "Cảnh báo chuông cửa: " + root.lastSummary)
+                        }
+                    }
+                }
     }
 
     Connections {
@@ -163,6 +196,14 @@ Item {
             root.detections = detectionsList
             root.lastSummary = summaryText
             root.currentFps = fps
+        }
+
+        function onCameraDisplayChanged(isVisible) {
+            root.cameraVisible = isVisible
+            if (!isVisible) {
+                cameraView.source = ""
+                root.detections = []
+            }
         }
     }
 }

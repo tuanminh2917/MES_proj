@@ -1,0 +1,321 @@
+#include "aicontroller.h"
+#include "callcontroller.h" // Để dùng RemoteImageProvider
+
+#include <gst/app/gstappsink.h>
+#include <QMetaObject>
+#include <QThread>
+#include <QFileInfo>
+#include <algorithm>
+#include <cstring>
+
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QUrl>
+#include <QUrlQuery>
+
+#include "tensorflow/lite/model.h"
+#include "tensorflow/lite/interpreter.h"
+#include "tensorflow/lite/kernels/register.h"
+
+AiController::AiController(RemoteImageProvider *provider, QObject *parent)
+    : QObject(parent), m_provider(provider) {
+    gst_init(nullptr, nullptr);
+}
+
+AiController::~AiController() {
+    stopDetection();
+}
+
+bool AiController::loadModel(const QString &modelPath) {
+    if (!QFileInfo::exists(modelPath)) {
+        emit statusChanged("Không tìm thấy file model: " + modelPath);
+        return false;
+    }
+
+    m_model = tflite::FlatBufferModel::BuildFromFile(modelPath.toUtf8().constData());
+    if (!m_model) {
+        emit statusChanged("Không đọc được file TFLite");
+        return false;
+    }
+
+    tflite::ops::builtin::BuiltinOpResolver resolver;
+    tflite::InterpreterBuilder builder(*m_model, resolver);
+    builder(&m_interpreter);
+    if (!m_interpreter) {
+        emit statusChanged("Không tạo được TFLite Interpreter");
+        return false;
+    }
+
+    m_interpreter->SetNumThreads(4); // Tận dụng 4 nhân ARM trên Raspberry Pi
+    if (m_interpreter->AllocateTensors() != kTfLiteOk) {
+        emit statusChanged("Lỗi AllocateTensors()");
+        return false;
+    }
+
+    TfLiteTensor *input = m_interpreter->input_tensor(0);
+    if (!input || input->dims->size < 4) {
+        emit statusChanged("Kích thước input tensor không hợp lệ");
+        return false;
+    }
+
+    m_inputHeight = input->dims->data[1];
+    m_inputWidth = input->dims->data[2];
+    m_inputChannels = input->dims->data[3];
+    m_isQuantized = (input->type == kTfLiteUInt8);
+    return true;
+}
+
+float AiController::runInference(const QImage &rgbFrame) {
+    if (!m_interpreter) return 0.0f;
+
+    // Resize ảnh về đúng kích thước đầu vào của mô hình (ví dụ 224x224)
+    QImage resized = rgbFrame.scaled(m_inputWidth, m_inputHeight,
+                                     Qt::IgnoreAspectRatio,
+                                     Qt::FastTransformation);
+    TfLiteTensor *input = m_interpreter->input_tensor(0);
+
+    if (m_isQuantized) {
+        uint8_t *dst = input->data.uint8;
+        for (int y = 0; y < m_inputHeight; ++y) {
+            const uchar *line = resized.constScanLine(y);
+            std::memcpy(dst + y * m_inputWidth * m_inputChannels,
+                        line,
+                        m_inputWidth * m_inputChannels);
+        }
+    } else {
+        float *dst = input->data.f;
+        for (int y = 0; y < m_inputHeight; ++y) {
+            const uchar *line = resized.constScanLine(y);
+            for (int x = 0; x < m_inputWidth * m_inputChannels; ++x) {
+                // Chuẩn hóa [0..255] -> [0..1] (nếu model dùng MobileNetV2 [-1..1] thì đổi thành line[x]/127.5f - 1.0f)
+                *dst++ = line[x] / 255.0f;
+            }
+        }
+    }
+
+    if (m_interpreter->Invoke() != kTfLiteOk) {
+        return 0.0f;
+    }
+
+    TfLiteTensor *output = m_interpreter->output_tensor(0);
+    if (!output) return 0.0f;
+
+    // Giả sử output là xác suất person (scalar [1,1] hoặc softmax [1,2] với index 1 là person)
+    int numElements = 1;
+    for (int i = 0; i < output->dims->size; ++i) {
+        numElements *= output->dims->data[i];
+    }
+
+    int personIdx = (numElements >= 2) ? 1 : 0;
+    if (output->type == kTfLiteUInt8) {
+        return (output->data.uint8[personIdx] - output->params.zero_point) * output->params.scale;
+    }
+    return output->data.f[personIdx];
+}
+
+void AiController::startDetection(const QString &modelPath) {
+    // Ràng buộc 2: Báo CallController tự ngắt cuộc gọi WebRTC để nhả /dev/video0
+    emit detectionStarting();
+
+    if (m_isRunning) {
+        stopDetection();
+    }
+
+    if (!loadModel(modelPath)) {
+        return;
+    }
+
+    // Mở camera xuất RGB vào appsink (max-buffers=1 drop=true để không bị trễ frame)
+    const char *desc =
+        "v4l2src device=/dev/video0 ! "
+        "video/x-raw,width=640,height=480,framerate=15/1 ! "
+        "videoconvert ! video/x-raw,format=RGB ! "
+        "appsink name=aisink emit-signals=true max-buffers=1 drop=true sync=false";
+
+    GError *error = nullptr;
+    m_pipeline = gst_parse_launch(desc, &error);
+    if (!m_pipeline || error) {
+        QString errMsg = error ? QString::fromUtf8(error->message) : "Không tạo được pipeline AI";
+        if (error) g_error_free(error);
+        m_pipeline = nullptr;
+        emit statusChanged("Lỗi pipeline AI: " + errMsg);
+        return;
+    }
+
+    GstElement *sink = gst_bin_get_by_name(GST_BIN(m_pipeline), "aisink");
+    if (!sink) {
+        emit statusChanged("Không tìm thấy appsink");
+        stopDetection();
+        return;
+    }
+
+    g_signal_connect(sink, "new-sample", G_CALLBACK(onNewSample), this);
+    gst_object_unref(sink);
+
+    m_isShowingCamera = false;
+    m_lastPersonTimer.invalidate();
+    m_fpsTimer.start();
+    m_isRunning = true;
+
+    gst_element_set_state(m_pipeline, GST_STATE_PLAYING);
+    emit cameraDisplayChanged(false); // Mặc định tắt hiển thị cho tới khi phát hiện người
+    emit statusChanged("Đang quét camera ngầm (chờ phát hiện người)...");
+}
+
+void AiController::stopDetection() {
+    m_isRunning = false;
+
+    if (m_pipeline) {
+        gst_element_set_state(m_pipeline, GST_STATE_NULL);
+        gst_object_unref(m_pipeline);
+        m_pipeline = nullptr;
+    }
+
+    QMutexLocker locker(&m_inferMutex);
+    m_interpreter.reset();
+    m_model.reset();
+
+    m_isShowingCamera = false;
+    if (m_provider) {
+        m_provider->setFrame(QImage()); // Xóa ảnh cũ trên màn hình
+    }
+
+    emit cameraDisplayChanged(false);
+    emit resultsUpdated({}, "Đã dừng nhận diện", 0.0);
+    emit statusChanged("Đã dừng AI");
+}
+
+GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
+    auto *self = static_cast<AiController *>(user_data);
+    GstSample *sample = gst_app_sink_pull_sample(GST_APP_SINK(sink));
+    if (!sample) return GST_FLOW_OK;
+
+    if (!self->m_isRunning) {
+        gst_sample_unref(sample);
+        return GST_FLOW_OK;
+    }
+
+    GstBuffer *buffer = gst_sample_get_buffer(sample);
+    GstCaps *caps = gst_sample_get_caps(sample);
+    if (!buffer || !caps) {
+        gst_sample_unref(sample);
+        return GST_FLOW_OK;
+    }
+
+    GstStructure *s = gst_caps_get_structure(caps, 0);
+    int width = 0, height = 0;
+    gst_structure_get_int(s, "width", &width);
+    gst_structure_get_int(s, "height", &height);
+
+    GstMapInfo map;
+    if (gst_buffer_map(buffer, &map, GST_MAP_READ) && width > 0 && height > 0) {
+        int stride = GST_ROUND_UP_4(width * 3);
+        if (static_cast<int>(map.size) >= stride * height) {
+            QImage frame(map.data, width, height, stride, QImage::Format_RGB888);
+
+            QMutexLocker locker(&self->m_inferMutex);
+            qint64 startMs = self->m_fpsTimer.elapsed();
+            float personScore = self->runInference(frame);
+            double elapsedMs = std::max<qint64>(1, self->m_fpsTimer.elapsed() - startMs);
+            double fps = 1000.0 / elapsedMs;
+            bool detected = (personScore >= self->m_personThreshold);
+
+            QVariantList detections;
+            QString summary;
+
+            if (detected) {
+                // Ràng buộc 1: Có người -> reset bộ đếm 3s và bật hiển thị camera
+                self->m_lastPersonTimer.restart();
+                bool needShowSignal = !self->m_isShowingCamera;
+                self->m_isShowingCamera = true;
+
+                if (self->m_provider) {
+                    self->m_provider->setFrame(frame);
+                }
+
+                summary = QString("Phát hiện NGƯỜI (%1%)").arg(qRound(personScore * 100));
+
+                QMetaObject::invokeMethod(self, [self, needShowSignal, detections, summary, fps]() {
+                    if (needShowSignal) {
+                        emit self->cameraDisplayChanged(true);
+                        emit self->statusChanged("Đang hiển thị camera (phát hiện người)");
+                    }
+                    emit self->frameUpdated();
+                    emit self->resultsUpdated(detections, summary, fps);
+                }, Qt::QueuedConnection);
+            } else {
+                // Không phát hiện người
+                if (self->m_isShowingCamera) {
+                    qint64 idleMs = self->m_lastPersonTimer.elapsed();
+                    if (idleMs >= self->m_hideDelayMs) {
+                        // Đã quá 3 giây -> tắt hiển thị camera và xóa frame
+                        self->m_isShowingCamera = false;
+                        if (self->m_provider) {
+                            self->m_provider->setFrame(QImage());
+                        }
+                        summary = "Không có người (>3s) - Đã ẩn camera";
+                        QMetaObject::invokeMethod(self, [self, detections, summary, fps]() {
+                            emit self->cameraDisplayChanged(false);
+                            emit self->statusChanged("Đang quét camera ngầm (chờ phát hiện người)...");
+                            emit self->resultsUpdated(detections, summary, fps);
+                        }, Qt::QueuedConnection);
+                    } else {
+                        // Chưa đủ 3 giây -> giữ hiển thị camera
+                        if (self->m_provider) {
+                            self->m_provider->setFrame(frame);
+                        }
+                        double remainSec = (self->m_hideDelayMs - idleMs) / 1000.0;
+                        summary = QString("Không thấy người (tắt sau %1s)").arg(remainSec, 0, 'f', 1);
+                        QMetaObject::invokeMethod(self, [self, detections, summary, fps]() {
+                            emit self->frameUpdated();
+                            emit self->resultsUpdated(detections, summary, fps);
+                        }, Qt::QueuedConnection);
+                    }
+                } else {
+                    summary = QString("Không có người (%1%) - Đang ẩn camera").arg(qRound(personScore * 100));
+                    QMetaObject::invokeMethod(self, [self, detections, summary, fps]() {
+                        emit self->resultsUpdated(detections, summary, fps);
+                    }, Qt::QueuedConnection);
+                }
+            }
+        }
+        gst_buffer_unmap(buffer, &map);
+    }
+
+    gst_sample_unref(sample);
+    return GST_FLOW_OK;
+}
+
+void AiController::sendSmsAlert(const QString &message) {
+    if (m_twilioSid.isEmpty() || m_twilioToken.isEmpty() ||
+        m_twilioFrom.isEmpty() || m_targetPhone.isEmpty()) {
+        emit statusChanged("Thiếu cấu hình Twilio/số điện thoại SMS");
+        return;
+    }
+
+    const QUrl url(QString("https://api.twilio.com/2010-04-01/Accounts/%1/Messages.json")
+                       .arg(m_twilioSid));
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      "application/x-www-form-urlencoded");
+
+    const QByteArray auth = (m_twilioSid + ":" + m_twilioToken).toUtf8().toBase64();
+    request.setRawHeader("Authorization", "Basic " + auth);
+
+    QUrlQuery postData;
+    postData.addQueryItem("To", m_targetPhone);
+    postData.addQueryItem("From", m_twilioFrom);
+    postData.addQueryItem("Body", message);
+
+    emit statusChanged("Đang gửi SMS cảnh báo...");
+    QNetworkReply *reply = m_netManager.post(request, postData.toString(QUrl::FullyEncoded).toUtf8());
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        if (reply->error() == QNetworkReply::NoError) {
+            emit statusChanged("Đã gửi SMS cảnh báo thành công!");
+        } else {
+            emit statusChanged("Gửi SMS thất bại: " + reply->errorString());
+        }
+        reply->deleteLater();
+    });
+}
