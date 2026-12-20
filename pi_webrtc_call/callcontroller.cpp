@@ -32,6 +32,7 @@ callcontroller::callcontroller(RemoteImageProvider *provider, QObject *parent)
     connect(&m_signaling, &signalingclient::disconnected, this, [this]() {
         emit statusChanged("Mất kết nối Signaling WebSocket");
     });
+    // Khi m_signaling phát tín hiệu 'sdpReceived', thực hiện '&callcontroller::onSdpReceived' lớp này (this) quản lý vòng đời
     connect(&m_signaling, &signalingclient::sdpReceived, this, &callcontroller::onSdpReceived);
     connect(&m_signaling, &signalingclient::iceReceived, this, &callcontroller::onIceReceived);
 }
@@ -83,10 +84,11 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
     auto *self = static_cast<callcontroller *>(user_data);
     if (GST_PAD_DIRECTION(pad) != GST_PAD_SRC) return;
 
-    GstObject *padParent = gst_object_get_parent(GST_OBJECT(pad));
-    GstObject *targetBinObj = padParent ? gst_object_get_parent(padParent) : nullptr;
-    GstBin *targetBin = targetBinObj ? GST_BIN(targetBinObj) : GST_BIN(self->m_pipeline);
+    GstObject *padParent = gst_object_get_parent(GST_OBJECT(pad)/*Ép kiểu*/);
+    GstObject *targetBinObj = padParent ? gst_object_get_parent(padParent) : nullptr; // Lấy bin
+    GstBin *targetBin = targetBinObj ? GST_BIN(targetBinObj) : GST_BIN(self->m_pipeline); // Ép kiểu bin
 
+    // Kiểm tra pad để tạo các luồng
     GstCaps *caps = gst_pad_get_current_caps(pad);
     if (!caps) caps = gst_pad_query_caps(pad, nullptr);
 
@@ -139,7 +141,7 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
                 gst_element_sync_state_with_parent(adepay);
 
                 GstPad *sinkPad = gst_element_get_static_pad(adepay, "sink");
-                gst_pad_link(pad, sinkPad);
+                gst_pad_link(pad, sinkPad); // nối với webrtcbin
                 gst_object_unref(sinkPad);
             }
         }
@@ -148,7 +150,7 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
         return;
     }
 
-    if (caps) gst_caps_unref(caps);
+    if (caps) gst_caps_unref(caps); // giảm 1
 
     // 3. Luồng video (VP8) từ trình duyệt -> appsink (giữ nguyên)
     GstElement *depay = gst_element_factory_make("rtpvp8depay", nullptr);
@@ -191,7 +193,7 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
     gst_element_sync_state_with_parent(depay);
 
     GstPad *sinkPad = gst_element_get_static_pad(depay, "sink");
-    GstPadLinkReturn ret = gst_pad_link(pad, sinkPad);
+    GstPadLinkReturn ret = gst_pad_link(pad, sinkPad); // nối với webrtcbin
     gst_object_unref(sinkPad);
 
     if (targetBinObj) gst_object_unref(targetBinObj);
