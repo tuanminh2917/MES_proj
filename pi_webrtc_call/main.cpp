@@ -3,6 +3,7 @@
 #include <QQmlContext>
 #include "callcontroller.h"
 #include "aicontroller.h"
+#include "optbrowser.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -23,6 +24,9 @@ int main(int argc, char *argv[]) {
 
     engine.addImageProvider("remoteprovider", remoteProvider);
     engine.rootContext()->setContextProperty("callController", &controller);
+
+    OptBrowser optBrowser;
+    engine.rootContext()->setContextProperty("optBrowser", &optBrowser);
 
     // Ví dụ mở rộng sau này:
     // SystemMonitorController monitor;

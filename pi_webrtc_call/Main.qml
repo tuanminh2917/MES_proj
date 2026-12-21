@@ -52,6 +52,14 @@ ApplicationWindow {
                     onClicked: win.currentRoute = "ai"
                 }
 
+                Button {
+                    text: "Phụ lục /opt"
+                    checkable: true
+                    checked: win.currentRoute === "opt"
+                    Layout.fillWidth: true
+                    onClicked: win.currentRoute = "opt"
+                }
+
                 // Button {
                 //     text: "Giám sát hệ thống"
                 //     checkable: true
@@ -90,6 +98,18 @@ ApplicationWindow {
                 active: win.currentRoute === "ai"
                 sourceComponent: AiDetectionPage {
                     controller: aiController
+                }
+            }
+
+            Loader {
+                id: optLoader
+                anchors.fill: parent
+                active: win.currentRoute === "opt"
+                source: "OptBrowserPage.qml"
+                onStatusChanged: {
+                    if (status === Loader.Error) {
+                        console.log("LỖI LOAD OptBrowserPage:", optLoader.sourceComponent)
+                    }
                 }
             }
 

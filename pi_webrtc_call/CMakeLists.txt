@@ -33,6 +33,7 @@ qt_add_executable(apppi_webrtc_call
     aicontroller.h
     aicontroller.cpp
     iphelper.h
+    optbrowser.h
 )
 
 include(GNUInstallDirs)
@@ -51,6 +52,8 @@ qt_add_qml_module(apppi_webrtc_call
         AiDetectionPage.qml
         SOURCES aicontroller.h aicontroller.cpp
         SOURCES iphelper.h
+        QML_FILES OptBrowserPage.qml
+        SOURCES optbrowser.h
 )
 
 target_link_libraries(apppi_webrtc_call
