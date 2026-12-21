@@ -28,6 +28,7 @@ public:
     Q_INVOKABLE void sendEmailAlert(const QString &message = QStringLiteral("Cảnh báo: Phát hiện có người trước cửa!"));
     bool continuousMode() const { return m_continuousMode; }
     Q_INVOKABLE void setContinuousMode(bool enabled);
+    Q_INVOKABLE void playAlertSound(const QString &filePath = QStringLiteral("/opt/sounds/alert.wav"));
 
 signals:
     void statusChanged(const QString &msg);

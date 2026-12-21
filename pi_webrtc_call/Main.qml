@@ -52,21 +52,21 @@ ApplicationWindow {
                     onClicked: win.currentRoute = "ai"
                 }
 
-                Button {
-                    text: "Giám sát hệ thống"
-                    checkable: true
-                    checked: win.currentRoute === "monitor"
-                    Layout.fillWidth: true
-                    onClicked: win.currentRoute = "monitor"
-                }
+                // Button {
+                //     text: "Giám sát hệ thống"
+                //     checkable: true
+                //     checked: win.currentRoute === "monitor"
+                //     Layout.fillWidth: true
+                //     onClicked: win.currentRoute = "monitor"
+                // }
 
-                Button {
-                    text: "Cài đặt & Mạng"
-                    checkable: true
-                    checked: win.currentRoute === "settings"
-                    Layout.fillWidth: true
-                    onClicked: win.currentRoute = "settings"
-                }
+                // Button {
+                //     text: "Cài đặt & Mạng"
+                //     checkable: true
+                //     checked: win.currentRoute === "settings"
+                //     Layout.fillWidth: true
+                //     onClicked: win.currentRoute = "settings"
+                // }
 
                 Item { Layout.fillHeight: true }
             }

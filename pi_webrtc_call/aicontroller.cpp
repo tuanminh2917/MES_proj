@@ -16,6 +16,9 @@
 #include <QSslSocket>
 #include <QDateTime>
 
+#include <QFile>
+#include <QProcess>
+
 #include "tensorflow/lite/model.h"
 #include "tensorflow/lite/interpreter.h"
 #include "tensorflow/lite/kernels/register.h"
@@ -219,6 +222,23 @@ void AiController::setContinuousMode(bool enabled) {
         // Quay lại Tiết kiệm -> bắt đầu đếm lại 3s nếu hiện không thấy người
         m_lastPersonTimer.restart();
         emit statusChanged("Chế độ tiết kiệm: Tự tắt camera sau 3s không có người");
+    }
+}
+
+void AiController::playAlertSound(const QString &filePath) {
+    if (!QFile::exists(filePath)) {
+        emit statusChanged("Không tìm thấy file âm thanh: " + filePath);
+        return;
+    }
+
+    // Chạy bất đồng bộ (không block luồng QML), xuất ra thiết bị loa plughw:0,0
+    const bool started = QProcess::startDetached(
+        QStringLiteral("aplay"),
+        { QStringLiteral("-D"), QStringLiteral("plughw:0,0"), filePath }
+        );
+
+    if (!started) {
+        emit statusChanged("Không thể phát âm thanh bằng aplay");
     }
 }
 
