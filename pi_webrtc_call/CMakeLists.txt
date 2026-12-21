@@ -49,6 +49,7 @@ qt_add_qml_module(apppi_webrtc_call
         WebRtcCallPage.qml
         AiDetectionPage.qml
         SOURCES aicontroller.h aicontroller.cpp
+        SOURCES iphelper.h
 )
 
 target_link_libraries(apppi_webrtc_call

@@ -26,7 +26,7 @@ Item {
             TextField {
                 id: wsUrlInput
                 Layout.fillWidth: true
-                text: "ws://192.168.1.62:8080"
+                text: "ws://" + serverIp + ":8080"
                 placeholderText: "ws://<IP_SIGNALING>:8080"
                 color: "#ffffff"
                 background: Rectangle {

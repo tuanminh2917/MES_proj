@@ -221,7 +221,8 @@ Item {
                             text: "Gửi Email cảnh báo"
                             font.pixelSize: 14
                             onClicked: root.controller.sendEmailAlert(
-                                           "Cảnh báo chuông cửa: " + root.lastSummary)
+                                           "Cảnh báo chuông cửa: " + root.lastSummary + "\n" +
+                                           "Vui lòng truy cập: http://" + serverIp + ":8000/test_peer.html để kích hoạt cuộc gọi")
                         }
                     }
                 }

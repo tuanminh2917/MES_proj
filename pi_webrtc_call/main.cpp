@@ -11,6 +11,10 @@ int main(int argc, char *argv[]) {
     auto *remoteProvider = new RemoteImageProvider();
     callcontroller controller(remoteProvider);
 
+    // Đọc từ biến môi trường IP_SERVER, nếu chưa khai báo thì dùng mặc định 192.168.1.62
+    const QString serverIp = qEnvironmentVariable("IP_SERVER", "192.168.1.62");
+    engine.rootContext()->setContextProperty("serverIp", serverIp);
+
     engine.addImageProvider("remoteprovider", remoteProvider);
     engine.rootContext()->setContextProperty("callController", &controller);
 

@@ -78,6 +78,7 @@ LD_LIBRARY_PATH=/opt/gst-webrtc/lib
 DOORBELL_EMAIL_USER=your_sender_email@gmail.com
 DOORBELL_EMAIL_PASS=16_ky_tu_app_password
 DOORBELL_EMAIL_TO=receiver_email@gmail.com
+IP_SERVER=ipserver
 ```
 
 ### Lưu ý về cấu hình Email (Gmail SMTP)
@@ -85,6 +86,7 @@ DOORBELL_EMAIL_TO=receiver_email@gmail.com
 - `DOORBELL_EMAIL_PASS` là **Mật khẩu ứng dụng (App Password) 16 ký tự**, không phải mật khẩu đăng nhập Gmail thường.
 - Cần bật **Xác minh 2 bước (2-Step Verification)** trên tài khoản Gmail gửi, sau đó vào **Bảo mật → Mật khẩu ứng dụng** để tạo chuỗi 16 ký tự.
 - Đảm bảo trên Raspberry Pi có **OpenSSL**, file chứng chỉ CA (`/etc/ssl/certs/ca-certificates.crt`) và **ngày giờ hệ thống chính xác** để kết nối TLS/SSL tới `smtp.gmail.com:465`.
+- `IP_SERVER` là địa chỉ IP hiện tại của máy làm server.
 
 ---
 
