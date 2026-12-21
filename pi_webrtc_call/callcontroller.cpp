@@ -35,6 +35,12 @@ callcontroller::callcontroller(RemoteImageProvider *provider, QObject *parent)
     // Khi m_signaling phát tín hiệu 'sdpReceived', thực hiện '&callcontroller::onSdpReceived' lớp này (this) quản lý vòng đời
     connect(&m_signaling, &signalingclient::sdpReceived, this, &callcontroller::onSdpReceived);
     connect(&m_signaling, &signalingclient::iceReceived, this, &callcontroller::onIceReceived);
+
+    connect(&m_signaling, &signalingclient::callRequestReceived, this, [this]() {
+        m_callRequestPending = true;
+        emit callRequestPendingChanged(true);
+        emit incomingCallPopupRequested();
+    });
 }
 
 callcontroller::~callcontroller() {
@@ -44,6 +50,14 @@ callcontroller::~callcontroller() {
 void callcontroller::connectSignaling(const QString &url) {
     emit statusChanged("Đang kết nối WS: " + url);
     m_signaling.connectToServer(url);
+}
+
+void callcontroller::clearCallRequest() {
+    if (!m_callRequestPending)
+        return;
+
+    m_callRequestPending = false;
+    emit callRequestPendingChanged(false);
 }
 
 GstFlowReturn callcontroller::onNewSample(GstElement *sink, gpointer user_data) {

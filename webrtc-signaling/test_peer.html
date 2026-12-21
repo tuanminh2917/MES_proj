@@ -16,6 +16,7 @@
     <input id="wsUrl" type="text" value="ws://127.0.0.1:8080" size="30">
     <button onclick="connectWS()">1. Kết nối Signaling</button>
     <button onclick="startLocalCam()">2. Bật Camera Host (tùy chọn)</button>
+    <button id="btnRequestCall" onclick="requestCall()">Yêu cầu cuộc gọi</button>
   </div>
   <div>
     <video id="remoteVideo" autoplay playsinline controls></video>
@@ -112,6 +113,14 @@
         log("Lỗi mở camera/micro Host: " + err.message);
       }
     }
+
+    function requestCall() {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "call_request" }));
+    } else {
+        alert("Chưa kết nối tới signaling server!");
+    }
+}
   </script>
 </body>
 </html>

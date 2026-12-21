@@ -19,6 +19,7 @@ signals:
     void disconnected();
     void sdpReceived(const QString &type, const QString &sdp);
     void iceReceived(int sdpMLineIndex, const QString &candidate);
+    void callRequestReceived();
 
 private:
     QWebSocket m_socket;

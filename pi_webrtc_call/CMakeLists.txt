@@ -32,6 +32,7 @@ qt_add_executable(apppi_webrtc_call
     signalingclient.cpp
     aicontroller.h
     aicontroller.cpp
+    iphelper.h
 )
 
 include(GNUInstallDirs)

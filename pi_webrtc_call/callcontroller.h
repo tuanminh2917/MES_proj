@@ -20,6 +20,7 @@ private:
 
 class callcontroller : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool callRequestPending READ callRequestPending NOTIFY callRequestPendingChanged)
 public:
     explicit callcontroller(RemoteImageProvider *provider, QObject *parent = nullptr);
     ~callcontroller() override;
@@ -28,10 +29,16 @@ public:
     Q_INVOKABLE void startCall();
     Q_INVOKABLE void hangUp();
 
+    bool callRequestPending() const { return m_callRequestPending; }
+    Q_INVOKABLE void clearCallRequest();
+
 signals:
     void statusChanged(const QString &msg);
     void remoteFrameUpdated();
     void callStarting();
+
+    void callRequestPendingChanged(bool pending);
+    void incomingCallPopupRequested();
 
 private:
     static GstFlowReturn onNewSample(GstElement *sink, gpointer user_data);
@@ -46,4 +53,6 @@ private:
     signalingclient m_signaling;
     GstElement *m_pipeline = nullptr;
     GstElement *m_webrtc = nullptr;
+
+    bool m_callRequestPending = false;
 };

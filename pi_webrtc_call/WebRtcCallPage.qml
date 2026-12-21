@@ -65,8 +65,8 @@ Item {
 
             Button {
                 text: "Bắt đầu gọi"
-                font.pixelSize: 16
-                onClicked: root.controller.startCall()
+                enabled: root.controller.callRequestPending
+                onClicked: root.controller.startCall(wsUrlInput.text)
             }
 
             Button {

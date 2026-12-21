@@ -107,6 +107,30 @@ ApplicationWindow {
         }
     }
 
+    Connections {
+        target: callController
+        function onIncomingCallPopupRequested() {
+            callRequestDialog.open()
+        }
+    }
+
+    Dialog {
+        id: callRequestDialog
+        title: "Yêu cầu cuộc gọi"
+        modal: true
+        anchors.centerIn: parent
+        Label {
+            text: "Có người đang yêu cầu kết nối cuộc gọi WebRTC."
+        }
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: {
+            // Chuyển sang tab Gọi (nếu cần) — nút Bắt đầu gọi đã được enable
+        }
+        onRejected: {
+            callController.clearCallRequest()
+        }
+    }
+
     // VirtualKeyboard neo gọn dưới đáy khi cần
     InputPanel {
         id: inputPanel
