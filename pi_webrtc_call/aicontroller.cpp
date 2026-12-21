@@ -13,6 +13,9 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#include <QSslSocket>
+#include <QDateTime>
+
 #include "tensorflow/lite/model.h"
 #include "tensorflow/lite/interpreter.h"
 #include "tensorflow/lite/kernels/register.h"
@@ -158,6 +161,18 @@ void AiController::startDetection(const QString &modelPath) {
     m_isRunning = true;
 
     gst_element_set_state(m_pipeline, GST_STATE_PLAYING);
+
+    m_isShowingCamera = m_continuousMode;
+    m_lastPersonTimer.invalidate();
+    m_fpsTimer.start();
+    m_isRunning = true;
+
+    gst_element_set_state(m_pipeline, GST_STATE_PLAYING);
+    emit cameraDisplayChanged(m_continuousMode);
+    emit statusChanged(m_continuousMode
+                           ? "Chế độ liên tục: Luôn hiển thị camera"
+                           : "Chế độ tiết kiệm: Đang quét ngầm (chờ phát hiện người)...");
+
     emit cameraDisplayChanged(false); // Mặc định tắt hiển thị cho tới khi phát hiện người
     emit statusChanged("Đang quét camera ngầm (chờ phát hiện người)...");
 }
@@ -183,6 +198,28 @@ void AiController::stopDetection() {
     emit cameraDisplayChanged(false);
     emit resultsUpdated({}, "Đã dừng nhận diện", 0.0);
     emit statusChanged("Đã dừng AI");
+}
+
+void AiController::setContinuousMode(bool enabled) {
+    if (m_continuousMode == enabled)
+        return;
+
+    m_continuousMode = enabled;
+    emit continuousModeChanged(m_continuousMode);
+
+    if (!m_isRunning)
+        return;
+
+    if (m_continuousMode) {
+        // Chuyển sang Liên tục -> bật hiển thị camera ngay lập tức
+        m_isShowingCamera = true;
+        emit cameraDisplayChanged(true);
+        emit statusChanged("Chế độ liên tục: Luôn hiển thị camera");
+    } else {
+        // Quay lại Tiết kiệm -> bắt đầu đếm lại 3s nếu hiện không thấy người
+        m_lastPersonTimer.restart();
+        emit statusChanged("Chế độ tiết kiệm: Tự tắt camera sau 3s không có người");
+    }
 }
 
 GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
@@ -223,8 +260,28 @@ GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
             QVariantList detections;
             QString summary;
 
-            if (detected) {
-                // Ràng buộc 1: Có người -> reset bộ đếm 3s và bật hiển thị camera
+            if (self->m_continuousMode) {
+                // Chế độ liên tục: luôn đẩy frame ra màn hình, vẫn hiển thị % để bạn debug mô hình
+                bool needShowSignal = !self->m_isShowingCamera;
+                self->m_isShowingCamera = true;
+
+                if (self->m_provider) {
+                    self->m_provider->setFrame(frame);
+                }
+
+                summary = detected
+                              ? QString("[Liên tục] Phát hiện NGƯỜI (%1%)").arg(qRound(personScore * 100))
+                              : QString("[Liên tục] Không có người (%1%)").arg(qRound(personScore * 100));
+
+                QMetaObject::invokeMethod(self, [self, needShowSignal, detections, summary, fps]() {
+                    if (needShowSignal) {
+                        emit self->cameraDisplayChanged(true);
+                    }
+                    emit self->frameUpdated();
+                    emit self->resultsUpdated(detections, summary, fps);
+                }, Qt::QueuedConnection);
+            } else if (detected) {
+                // Chế độ tiết kiệm - Có người -> reset bộ đếm 3s và bật hiển thị camera
                 self->m_lastPersonTimer.restart();
                 bool needShowSignal = !self->m_isShowingCamera;
                 self->m_isShowingCamera = true;
@@ -233,7 +290,7 @@ GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
                     self->m_provider->setFrame(frame);
                 }
 
-                summary = QString("Phát hiện NGƯỜI (%1%)").arg(qRound(personScore * 100));
+                summary = QString("[Tiết kiệm] Phát hiện NGƯỜI (%1%)").arg(qRound(personScore * 100));
 
                 QMetaObject::invokeMethod(self, [self, needShowSignal, detections, summary, fps]() {
                     if (needShowSignal) {
@@ -244,35 +301,36 @@ GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
                     emit self->resultsUpdated(detections, summary, fps);
                 }, Qt::QueuedConnection);
             } else {
-                // Không phát hiện người
+                // Chế độ tiết kiệm - Không phát hiện người
                 if (self->m_isShowingCamera) {
+                    if (!self->m_lastPersonTimer.isValid()) {
+                        self->m_lastPersonTimer.start();
+                    }
                     qint64 idleMs = self->m_lastPersonTimer.elapsed();
                     if (idleMs >= self->m_hideDelayMs) {
-                        // Đã quá 3 giây -> tắt hiển thị camera và xóa frame
                         self->m_isShowingCamera = false;
                         if (self->m_provider) {
                             self->m_provider->setFrame(QImage());
                         }
-                        summary = "Không có người (>3s) - Đã ẩn camera";
+                        summary = "[Tiết kiệm] Không có người (>3s) - Đã ẩn camera";
                         QMetaObject::invokeMethod(self, [self, detections, summary, fps]() {
                             emit self->cameraDisplayChanged(false);
-                            emit self->statusChanged("Đang quét camera ngầm (chờ phát hiện người)...");
+                            emit self->statusChanged("Chế độ tiết kiệm: Đang quét ngầm (chờ phát hiện người)...");
                             emit self->resultsUpdated(detections, summary, fps);
                         }, Qt::QueuedConnection);
                     } else {
-                        // Chưa đủ 3 giây -> giữ hiển thị camera
                         if (self->m_provider) {
                             self->m_provider->setFrame(frame);
                         }
                         double remainSec = (self->m_hideDelayMs - idleMs) / 1000.0;
-                        summary = QString("Không thấy người (tắt sau %1s)").arg(remainSec, 0, 'f', 1);
+                        summary = QString("[Tiết kiệm] Không thấy người (tắt sau %1s)").arg(remainSec, 0, 'f', 1);
                         QMetaObject::invokeMethod(self, [self, detections, summary, fps]() {
                             emit self->frameUpdated();
                             emit self->resultsUpdated(detections, summary, fps);
                         }, Qt::QueuedConnection);
                     }
                 } else {
-                    summary = QString("Không có người (%1%) - Đang ẩn camera").arg(qRound(personScore * 100));
+                    summary = QString("[Tiết kiệm] Không có người (%1%) - Đang ẩn camera").arg(qRound(personScore * 100));
                     QMetaObject::invokeMethod(self, [self, detections, summary, fps]() {
                         emit self->resultsUpdated(detections, summary, fps);
                     }, Qt::QueuedConnection);
@@ -286,36 +344,121 @@ GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
     return GST_FLOW_OK;
 }
 
-void AiController::sendSmsAlert(const QString &message) {
-    if (m_twilioSid.isEmpty() || m_twilioToken.isEmpty() ||
-        m_twilioFrom.isEmpty() || m_targetPhone.isEmpty()) {
-        emit statusChanged("Thiếu cấu hình Twilio/số điện thoại SMS");
+void AiController::sendEmailAlert(const QString &message) {
+    if (m_smtpUser.isEmpty() || m_smtpPass.isEmpty() || m_targetEmail.isEmpty()) {
+        emit statusChanged("Thiếu cấu hình email gửi/nhận hoặc App Password");
         return;
     }
 
-    const QUrl url(QString("https://api.twilio.com/2010-04-01/Accounts/%1/Messages.json")
-                       .arg(m_twilioSid));
-    QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::ContentTypeHeader,
-                      "application/x-www-form-urlencoded");
+    auto *socket = new QSslSocket(this);
+    auto *step = new int(0);
+    auto *buffer = new QByteArray();
 
-    const QByteArray auth = (m_twilioSid + ":" + m_twilioToken).toUtf8().toBase64();
-    request.setRawHeader("Authorization", "Basic " + auth);
+    emit statusChanged("Đang gửi email cảnh báo...");
 
-    QUrlQuery postData;
-    postData.addQueryItem("To", m_targetPhone);
-    postData.addQueryItem("From", m_twilioFrom);
-    postData.addQueryItem("Body", message);
-
-    emit statusChanged("Đang gửi SMS cảnh báo...");
-    QNetworkReply *reply = m_netManager.post(request, postData.toString(QUrl::FullyEncoded).toUtf8());
-
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        if (reply->error() == QNetworkReply::NoError) {
-            emit statusChanged("Đã gửi SMS cảnh báo thành công!");
-        } else {
-            emit statusChanged("Gửi SMS thất bại: " + reply->errorString());
-        }
-        reply->deleteLater();
+    connect(socket, &QSslSocket::errorOccurred, this, [this, socket, step, buffer](QAbstractSocket::SocketError) {
+        emit statusChanged("Gửi email thất bại: " + socket->errorString());
+        socket->deleteLater();
+        delete step;
+        delete buffer;
     });
+
+    connect(socket, &QSslSocket::readyRead, this, [this, socket, step, buffer, message]() {
+        *buffer += socket->readAll();
+        if (!buffer->endsWith("\r\n"))
+            return;
+
+        const QByteArray resp = *buffer;
+        buffer->clear();
+
+        auto sendLine = [socket](const QByteArray &line) {
+            socket->write(line + "\r\n");
+        };
+
+        // Lỗi SMTP (4xx hoặc 5xx)
+        if (resp.startsWith('4') || resp.startsWith('5')) {
+            emit statusChanged("Lỗi SMTP: " + QString::fromUtf8(resp.trimmed()));
+            socket->disconnectFromHost();
+            return;
+        }
+
+        switch (*step) {
+        case 0: // Chờ 220 -> gửi EHLO
+            if (resp.startsWith("220")) {
+                sendLine("EHLO localhost");
+                *step = 1;
+            }
+            break;
+        case 1: // Chờ 250 cuối cùng -> AUTH LOGIN
+            if (resp.contains("250 ")) {
+                sendLine("AUTH LOGIN");
+                *step = 2;
+            }
+            break;
+        case 2: // Chờ 334 -> gửi email base64
+            if (resp.startsWith("334")) {
+                sendLine(m_smtpUser.toUtf8().toBase64());
+                *step = 3;
+            }
+            break;
+        case 3: // Chờ 334 -> gửi App Password base64
+            if (resp.startsWith("334")) {
+                QString cleanPass = m_smtpPass;
+                cleanPass.remove(' ');
+                sendLine(cleanPass.toUtf8().toBase64());
+                *step = 4;
+            }
+            break;
+        case 4: // Chờ 235 (đăng nhập OK) -> MAIL FROM
+            if (resp.startsWith("235")) {
+                sendLine("MAIL FROM:<" + m_smtpUser.toUtf8() + ">");
+                *step = 5;
+            }
+            break;
+        case 5: // Chờ 250 -> RCPT TO
+            if (resp.startsWith("250")) {
+                sendLine("RCPT TO:<" + m_targetEmail.toUtf8() + ">");
+                *step = 6;
+            }
+            break;
+        case 6: // Chờ 250 -> DATA
+            if (resp.startsWith("250")) {
+                sendLine("DATA");
+                *step = 7;
+            }
+            break;
+        case 7: // Chờ 354 -> gửi nội dung email
+            if (resp.startsWith("354")) {
+                const QString subjectUtf8 = QString::fromUtf8("Cảnh báo chuông cửa Raspberry Pi");
+                const QByteArray encodedSubject = "=?UTF-8?B?" + subjectUtf8.toUtf8().toBase64() + "?=";
+                const QString timestamp = QDateTime::currentDateTime().toString("dd/MM/yyyy HH:mm:ss");
+
+                QByteArray emailData;
+                emailData += "From: <" + m_smtpUser.toUtf8() + ">\r\n";
+                emailData += "To: <" + m_targetEmail.toUtf8() + ">\r\n";
+                emailData += "Subject: " + encodedSubject + "\r\n";
+                emailData += "MIME-Version: 1.0\r\n";
+                emailData += "Content-Type: text/plain; charset=UTF-8\r\n\r\n";
+                emailData += message.toUtf8() + "\r\n";
+                emailData += "Thời gian: " + timestamp.toUtf8() + "\r\n";
+                emailData += ".\r\n";
+
+                socket->write(emailData);
+                *step = 8;
+            }
+            break;
+        case 8: // Chờ 250 -> hoàn tất & QUIT
+            if (resp.startsWith("250")) {
+                emit statusChanged("Đã gửi email cảnh báo thành công!");
+                sendLine("QUIT");
+                socket->disconnectFromHost();
+                socket->deleteLater();
+                delete step;
+                delete buffer;
+            }
+            break;
+        }
+    });
+
+    socket->connectToHostEncrypted(m_smtpHost, m_smtpPort);
 }
