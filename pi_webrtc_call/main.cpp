@@ -9,7 +9,13 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     auto *remoteProvider = new RemoteImageProvider();
-    callcontroller controller(remoteProvider);
+    auto *localProvider = new RemoteImageProvider();
+
+    engine.addImageProvider(QLatin1String("remote"), remoteProvider);
+    engine.addImageProvider(QLatin1String("localcam"), localProvider);
+
+    // Chỉ giữ lại 1 instance duy nhất và truyền đủ 2 provider
+    callcontroller controller(remoteProvider, localProvider);
 
     // Đọc từ biến môi trường IP_SERVER, nếu chưa khai báo thì dùng mặc định 192.168.1.62
     const QString serverIp = qEnvironmentVariable("IP_SERVER", "192.168.1.62");

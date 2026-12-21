@@ -22,8 +22,16 @@ QImage RemoteImageProvider::requestImage(const QString &, QSize *size, const QSi
     return out;
 }
 
-callcontroller::callcontroller(RemoteImageProvider *provider, QObject *parent)
-    : QObject(parent), m_provider(provider), m_pipeline(nullptr), m_webrtc(nullptr) {
+callcontroller::callcontroller(RemoteImageProvider *provider,
+                               RemoteImageProvider *localProvider,
+                               QObject *parent)
+    : QObject(parent),
+    m_provider(provider),
+    m_localProvider(localProvider),
+    m_pipeline(nullptr),
+    m_webrtc(nullptr)
+{
+
     gst_init(nullptr, nullptr);
 
     connect(&m_signaling, &signalingclient::connected, this, [this]() {
@@ -87,6 +95,42 @@ GstFlowReturn callcontroller::onNewSample(GstElement *sink, gpointer user_data) 
             QMetaObject::invokeMethod(self, "remoteFrameUpdated", Qt::QueuedConnection);
         }
         gst_buffer_unmap(buffer, &map);
+    }
+
+    gst_sample_unref(sample);
+    return GST_FLOW_OK;
+}
+
+GstFlowReturn callcontroller::onNewLocalSample(GstElement *sink, gpointer user_data) {
+    auto *self = static_cast<callcontroller *>(user_data);
+    GstSample *sample = nullptr;
+    g_signal_emit_by_name(sink, "pull-sample", &sample);
+    if (!sample)
+        return GST_FLOW_OK;
+
+    GstCaps *caps = gst_sample_get_caps(sample);
+    GstStructure *st = caps ? gst_caps_get_structure(caps, 0) : nullptr;
+    int width = 0, height = 0;
+    if (st) {
+        gst_structure_get_int(st, "width", &width);
+        gst_structure_get_int(st, "height", &height);
+    }
+
+    GstBuffer *buffer = gst_sample_get_buffer(sample);
+    GstMapInfo map;
+    if (width > 0 && height > 0 && buffer && gst_buffer_map(buffer, &map, GST_MAP_READ)) {
+        const int bytesPerLine = static_cast<int>(map.size) / height;
+        qDebug() << "[LOCAL]" << width << "x" << height
+                 << "map.size:" << map.size << "bytesPerLine:" << bytesPerLine;
+        QImage frame(map.data, width, height, bytesPerLine, QImage::Format_RGBA8888);
+        if (self->m_localProvider) {
+            self->m_localProvider->setFrame(frame.copy());
+        }
+        gst_buffer_unmap(buffer, &map);
+
+        QMetaObject::invokeMethod(self, [self]() {
+            emit self->localFrameUpdated();
+        }, Qt::QueuedConnection);
     }
 
     gst_sample_unref(sample);
@@ -327,20 +371,30 @@ void callcontroller::startCall() {
     const char *desc =
         "webrtcbin name=webrtc stun-server=stun://stun.l.google.com:19302 "
         "v4l2src device=/dev/video0 ! video/x-raw,width=640,height=480,framerate=20/1 ! "
-        "videoconvert ! vp8enc deadline=1 ! rtpvp8pay pt=96 ! "
+        "videoconvert ! tee name=vtee "
+        "vtee. ! queue ! vp8enc deadline=1 ! rtpvp8pay pt=96 ! "
         "application/x-rtp,media=video,encoding-name=VP8,payload=96 ! queue ! webrtc.sink_0 "
+        "vtee. ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! "
+        "video/x-raw,format=RGBA ! appsink name=local_sink emit-signals=true max-buffers=1 drop=true sync=false "
         "alsasrc device=plughw:1,0 ! audioconvert ! audioresample ! "
         "opusenc ! rtpopuspay pt=111 ! "
         "application/x-rtp,media=audio,encoding-name=OPUS,payload=111 ! queue ! webrtc.sink_1";
 
     GError *error = nullptr;
     m_pipeline = gst_parse_launch(desc, &error);
+
     if (!m_pipeline || error) {
         QString errMsg = error ? QString::fromUtf8(error->message) : "Không tạo được pipeline";
         if (error) g_error_free(error);
         m_pipeline = nullptr;
         emit statusChanged("Lỗi khởi tạo pipeline: " + errMsg);
         return;
+    }
+
+    GstElement *localSink = gst_bin_get_by_name(GST_BIN(m_pipeline), "local_sink");
+    if (localSink) {
+        g_signal_connect(localSink, "new-sample", G_CALLBACK(&callcontroller::onNewLocalSample), this);
+        gst_object_unref(localSink);
     }
 
     m_webrtc = gst_bin_get_by_name(GST_BIN(m_pipeline), "webrtc");
