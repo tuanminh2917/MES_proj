@@ -1,6 +1,8 @@
 #ifndef AICONTROLLER_H
 #define AICONTROLLER_H
 
+#include "tensorflow/lite/model.h"
+#include "tensorflow/lite/interpreter.h"
 #include <QObject>
 #include <QString>
 #include <QVariantList>
@@ -14,20 +16,19 @@
 // Forward declaration từ callcontroller.h
 class RemoteImageProvider;
 
-namespace tflite {
-class FlatBufferModel;
-class Interpreter;
-}
-
 class AiController : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool continuousMode READ continuousMode WRITE setContinuousMode NOTIFY continuousModeChanged) // Kiểm tra chế độ
 public:
     explicit AiController(RemoteImageProvider *provider, QObject *parent = nullptr);
     ~AiController() override;
 
     Q_INVOKABLE void startDetection(const QString &modelPath);
     Q_INVOKABLE void stopDetection();
-    Q_INVOKABLE void sendSmsAlert(const QString &message = QStringLiteral("Cảnh báo: Phát hiện có người trước cửa!"));
+    Q_INVOKABLE void sendEmailAlert(const QString &message = QStringLiteral("Cảnh báo: Phát hiện có người trước cửa!"));
+    bool continuousMode() const { return m_continuousMode; }
+    Q_INVOKABLE void setContinuousMode(bool enabled);
+    Q_INVOKABLE void playAlertSound(const QString &filePath = QStringLiteral("/opt/sounds/alert.wav"));
 
 signals:
     void statusChanged(const QString &msg);
@@ -37,6 +38,8 @@ signals:
 
     // Tín hiệu báo sắp dùng /dev/video0 để CallController tự ngắt cuộc gọi
     void detectionStarting();
+    // Chuyển chế độ
+    void continuousModeChanged(bool enabled);
 
 private:
     static GstFlowReturn onNewSample(GstElement *sink, gpointer user_data);
@@ -61,11 +64,13 @@ private:
     float m_personThreshold = 0.6f; // Ngưỡng xác nhận có người (60%)
     int m_hideDelayMs = 3000;       // 3 giây không có người thì tắt hiển thị
 
-    QNetworkAccessManager m_netManager;
-    QString m_twilioSid = QStringLiteral("ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"); // hoặc qEnvironmentVariable("TWILIO_ACCOUNT_SID")
-    QString m_twilioToken = QStringLiteral("your_auth_token");
-    QString m_twilioFrom = QStringLiteral("+1xxxxxxxxxx"); // Số Twilio cấp
-    QString m_targetPhone = QStringLiteral("+84xxxxxxxxx"); // Số điện thoại nhận định sẵn
+    bool m_continuousMode = false; // false = Chế độ tiết kiệm, true = Chế độ liên tục
+
+    QString m_smtpHost = QStringLiteral("smtp.gmail.com");
+    quint16 m_smtpPort = 465;
+    QString m_smtpUser = qEnvironmentVariable("DOORBELL_EMAIL_USER");
+    QString m_smtpPass = qEnvironmentVariable("DOORBELL_EMAIL_PASS");
+    QString m_targetEmail = qEnvironmentVariable("DOORBELL_EMAIL_TO");
 };
 
 #endif // AICONTROLLER_H

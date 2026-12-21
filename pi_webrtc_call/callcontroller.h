@@ -20,30 +20,44 @@ private:
 
 class callcontroller : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool callRequestPending READ callRequestPending NOTIFY callRequestPendingChanged)
 public:
-    explicit callcontroller(RemoteImageProvider *provider, QObject *parent = nullptr);
+    explicit callcontroller(RemoteImageProvider *provider,
+                            RemoteImageProvider *localProvider = nullptr,
+                            QObject *parent = nullptr);
     ~callcontroller() override;
 
     Q_INVOKABLE void connectSignaling(const QString &url);
     Q_INVOKABLE void startCall();
     Q_INVOKABLE void hangUp();
 
+    bool callRequestPending() const { return m_callRequestPending; }
+    Q_INVOKABLE void clearCallRequest();
+
 signals:
     void statusChanged(const QString &msg);
     void remoteFrameUpdated();
+    void localFrameUpdated();
     void callStarting();
+
+    void callRequestPendingChanged(bool pending);
+    void incomingCallPopupRequested();
 
 private:
     static GstFlowReturn onNewSample(GstElement *sink, gpointer user_data);
     static void onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_data);
     static void onNegotiationNeeded(GstElement *webrtc, gpointer user_data);
     static void onIceCandidate(GstElement *webrtc, guint mline_index, gchar *candidate, gpointer user_data);
+    static GstFlowReturn onNewLocalSample(GstElement *sink, gpointer user_data);
 
     void onSdpReceived(const QString &type, const QString &sdp);
     void onIceReceived(int sdpMLineIndex, const QString &candidate);
 
     RemoteImageProvider *m_provider;
+    RemoteImageProvider *m_localProvider = nullptr;
     signalingclient m_signaling;
     GstElement *m_pipeline = nullptr;
     GstElement *m_webrtc = nullptr;
+
+    bool m_callRequestPending = false;
 };

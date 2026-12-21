@@ -44,7 +44,7 @@ Item {
             TextField {
                 id: modelPathInput
                 Layout.fillWidth: true
-                text: "/opt/models/person_detect.tflite"
+                text: "/opt/models/lcnn_ssd_person_trained.tflite"
                 placeholderText: "Đường dẫn tới file .tflite trên Pi"
                 color: "#ffffff"
                 background: Rectangle {
@@ -65,6 +65,54 @@ Item {
                 font.pixelSize: 14
                 onClicked: root.controller.stopDetection()
             }
+        }
+
+        // Hàng chọn chế độ hiển thị camera
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Label {
+                text: "Chế độ hiển thị:"
+                font.pixelSize: 14
+                color: "#8b949e"
+            }
+
+            Button {
+                text: "Tiết kiệm (tắt sau 3s)"
+                font.pixelSize: 13
+                onClicked: root.controller.setContinuousMode(false)
+                background: Rectangle {
+                    radius: 4
+                    color: !root.controller.continuousMode ? "#238636" : "#1f242c"
+                    border.color: !root.controller.continuousMode ? "#2ea043" : "#3b4350"
+                }
+                contentItem: Label {
+                    text: parent.text
+                    color: "#ffffff"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+
+            Button {
+                text: "Liên tục (luôn bật)"
+                font.pixelSize: 13
+                onClicked: root.controller.setContinuousMode(true)
+                background: Rectangle {
+                    radius: 4
+                    color: root.controller.continuousMode ? "#238636" : "#1f242c"
+                    border.color: root.controller.continuousMode ? "#2ea043" : "#3b4350"
+                }
+                contentItem: Label {
+                    text: parent.text
+                    color: "#ffffff"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+
+            Item { Layout.fillWidth: true }
         }
 
         // Khung hiển thị camera + lớp phủ bounding box
@@ -170,10 +218,14 @@ Item {
                         }
 
                         Button {
-                            text: "Gửi SMS cảnh báo"
+                            text: "Gửi Email cảnh báo"
                             font.pixelSize: 14
-                            onClicked: root.controller.sendSmsAlert(
-                                           "Cảnh báo chuông cửa: " + root.lastSummary)
+                            onClicked: {
+                                root.controller.playAlertSound("/opt/sounds/alert.wav")
+                                root.controller.sendEmailAlert(
+                                    "Cảnh báo chuông cửa: " + root.lastSummary + "\n" +
+                                    "Vui lòng truy cập: http://" + serverIp + ":8000/test_peer.html để kích hoạt cuộc gọi")
+                            }
                         }
                     }
                 }

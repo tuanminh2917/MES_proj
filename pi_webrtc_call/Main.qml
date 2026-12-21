@@ -53,20 +53,28 @@ ApplicationWindow {
                 }
 
                 Button {
-                    text: "Giám sát hệ thống"
+                    text: "Phụ lục /opt"
                     checkable: true
-                    checked: win.currentRoute === "monitor"
+                    checked: win.currentRoute === "opt"
                     Layout.fillWidth: true
-                    onClicked: win.currentRoute = "monitor"
+                    onClicked: win.currentRoute = "opt"
                 }
 
-                Button {
-                    text: "Cài đặt & Mạng"
-                    checkable: true
-                    checked: win.currentRoute === "settings"
-                    Layout.fillWidth: true
-                    onClicked: win.currentRoute = "settings"
-                }
+                // Button {
+                //     text: "Giám sát hệ thống"
+                //     checkable: true
+                //     checked: win.currentRoute === "monitor"
+                //     Layout.fillWidth: true
+                //     onClicked: win.currentRoute = "monitor"
+                // }
+
+                // Button {
+                //     text: "Cài đặt & Mạng"
+                //     checkable: true
+                //     checked: win.currentRoute === "settings"
+                //     Layout.fillWidth: true
+                //     onClicked: win.currentRoute = "settings"
+                // }
 
                 Item { Layout.fillHeight: true }
             }
@@ -94,6 +102,18 @@ ApplicationWindow {
             }
 
             Loader {
+                id: optLoader
+                anchors.fill: parent
+                active: win.currentRoute === "opt"
+                source: "OptBrowserPage.qml"
+                onStatusChanged: {
+                    if (status === Loader.Error) {
+                        console.log("LỖI LOAD OptBrowserPage:", optLoader.sourceComponent)
+                    }
+                }
+            }
+
+            Loader {
                 anchors.fill: parent
                 active: win.currentRoute === "monitor"
                 source: "SystemMonitorPage.qml"
@@ -104,6 +124,30 @@ ApplicationWindow {
                 active: win.currentRoute === "settings"
                 source: "SettingsPage.qml"
             }
+        }
+    }
+
+    Connections {
+        target: callController
+        function onIncomingCallPopupRequested() {
+            callRequestDialog.open()
+        }
+    }
+
+    Dialog {
+        id: callRequestDialog
+        title: "Yêu cầu cuộc gọi"
+        modal: true
+        anchors.centerIn: parent
+        Label {
+            text: "Có người đang yêu cầu kết nối cuộc gọi WebRTC."
+        }
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: {
+            // Chuyển sang tab Gọi (nếu cần) — nút Bắt đầu gọi đã được enable
+        }
+        onRejected: {
+            callController.clearCallRequest()
         }
     }
 

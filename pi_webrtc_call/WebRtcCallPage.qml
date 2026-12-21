@@ -6,6 +6,7 @@ import QtQuick.Controls.Basic
 Item {
     id: root
     required property var controller
+    property int localFrameId: 0
 
     ColumnLayout {
         anchors.fill: parent
@@ -26,7 +27,7 @@ Item {
             TextField {
                 id: wsUrlInput
                 Layout.fillWidth: true
-                text: "ws://192.168.1.62:8080"
+                text: "ws://" + serverIp + ":8080"
                 placeholderText: "ws://<IP_SIGNALING>:8080"
                 color: "#ffffff"
                 background: Rectangle {
@@ -58,6 +59,31 @@ Item {
                 asynchronous: false
                 source: ""
             }
+
+            Rectangle {
+                id: localPreviewBox
+                width: 160
+                height: 120
+                radius: 6
+                color: "#000000"
+                border.color: "#3b4350"
+                border.width: 2
+                clip: true
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 12
+                visible: root.localFrameId > 0
+
+                Image {
+                    anchors.fill: parent
+                    fillMode: Image.PreserveAspectCrop
+                    cache: false
+                    asynchronous: false
+                    source: root.localFrameId > 0
+                            ? "image://localcam/frame?" + root.localFrameId
+                            : ""
+                }
+            }
         }
 
         RowLayout {
@@ -65,8 +91,8 @@ Item {
 
             Button {
                 text: "Bắt đầu gọi"
-                font.pixelSize: 16
-                onClicked: root.controller.startCall()
+                enabled: root.controller.callRequestPending
+                onClicked: root.controller.startCall(wsUrlInput.text)
             }
 
             Button {
@@ -88,6 +114,10 @@ Item {
             if (!root.visible)
                 return
             remoteVideo.source = "image://remoteprovider/latest?t=" + Date.now()
+        }
+
+        function onLocalFrameUpdated() {
+            root.localFrameId++
         }
     }
 }

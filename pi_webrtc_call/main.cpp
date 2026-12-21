@@ -3,16 +3,30 @@
 #include <QQmlContext>
 #include "callcontroller.h"
 #include "aicontroller.h"
+#include "optbrowser.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
 
     QQmlApplicationEngine engine;
     auto *remoteProvider = new RemoteImageProvider();
-    callcontroller controller(remoteProvider);
+    auto *localProvider = new RemoteImageProvider();
+
+    engine.addImageProvider(QLatin1String("remote"), remoteProvider);
+    engine.addImageProvider(QLatin1String("localcam"), localProvider);
+
+    // Chỉ giữ lại 1 instance duy nhất và truyền đủ 2 provider
+    callcontroller controller(remoteProvider, localProvider);
+
+    // Đọc từ biến môi trường IP_SERVER, nếu chưa khai báo thì dùng mặc định 192.168.1.62
+    const QString serverIp = qEnvironmentVariable("IP_SERVER", "192.168.1.62");
+    engine.rootContext()->setContextProperty("serverIp", serverIp);
 
     engine.addImageProvider("remoteprovider", remoteProvider);
     engine.rootContext()->setContextProperty("callController", &controller);
+
+    OptBrowser optBrowser;
+    engine.rootContext()->setContextProperty("optBrowser", &optBrowser);
 
     // Ví dụ mở rộng sau này:
     // SystemMonitorController monitor;

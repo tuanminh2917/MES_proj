@@ -22,6 +22,10 @@ signalingclient::signalingclient(QObject *parent) : QObject(parent) {
                 emit iceReceived(mline, cand);
             }
         }
+        else if (type == "call_request") {
+            emit callRequestReceived();
+            return;
+        }
     });
 }
 
