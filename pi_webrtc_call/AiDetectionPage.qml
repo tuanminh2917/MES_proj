@@ -195,7 +195,7 @@ Item {
             }
         }
 
-        // Thanh hiển thị tóm tắt kết quả suy luận + nút gửi SMS
+        // Thanh hiển thị tóm tắt kết quả suy luận + nút gửi Email
                 Rectangle {
                     Layout.fillWidth: true
                     height: 44
@@ -221,6 +221,7 @@ Item {
                             text: "Gửi Email cảnh báo"
                             font.pixelSize: 14
                             onClicked: {
+                                console.log("[QML] Đã bấm nút Gửi Email cảnh báo")
                                 root.controller.playAlertSound("/opt/sounds/alert.wav")
                                 root.controller.sendEmailAlert(
                                     "Cảnh báo chuông cửa: " + root.lastSummary + "\n" +
