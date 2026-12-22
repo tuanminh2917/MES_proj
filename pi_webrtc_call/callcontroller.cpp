@@ -1,8 +1,10 @@
 #include "callcontroller.h"
+#include "devicehelper.h"
 #include <gst/app/gstappsink.h>
 #include <gst/sdp/sdp.h>
 #include <QMetaObject>
 #include <QFile>
+#include <QDebug>
 
 RemoteImageProvider::RemoteImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image) {}
@@ -179,17 +181,27 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
         return;
     }
 
-    // 2. [MỚI] Luồng âm thanh (Opus) từ trình duyệt -> Loa màn hình HDMI (plughw:0,0)
+    // 2. Luồng âm thanh (Opus) từ trình duyệt -> Tự chọn thiết bị loa
     if (media && g_strcmp0(media, "audio") == 0) {
         if (caps) gst_caps_unref(caps);
         GstElement *adepay = gst_element_factory_make("rtpopusdepay", nullptr);
         GstElement *adec = gst_element_factory_make("opusdec", nullptr);
         GstElement *aconv = gst_element_factory_make("audioconvert", nullptr);
         GstElement *aresample = gst_element_factory_make("audioresample", nullptr);
-        GstElement *asink = gst_element_factory_make("alsasink", nullptr);
+
+        const QString playDev = DeviceHelper::detectPlaybackDevice();
+        qDebug() << "[CALL] Speaker:" << (playDev.isEmpty() ? "autoaudiosink" : playDev);
+
+        GstElement *asink = playDev.isEmpty()
+                                ? gst_element_factory_make("autoaudiosink", nullptr)
+                                : gst_element_factory_make("alsasink", nullptr);
 
         if (targetBin && adepay && adec && aconv && aresample && asink) {
-            g_object_set(asink, "device", "plughw:0,0", "sync", FALSE, nullptr);
+            if (!playDev.isEmpty()) {
+                g_object_set(asink, "device", playDev.toUtf8().constData(), nullptr);
+            }
+            g_object_set(asink, "sync", FALSE, nullptr);
+
             gst_bin_add_many(targetBin, adepay, adec, aconv, aresample, asink, nullptr);
             if (gst_element_link_many(adepay, adec, aconv, aresample, asink, nullptr)) {
                 gst_element_sync_state_with_parent(asink);
@@ -368,20 +380,33 @@ void callcontroller::startCall() {
         hangUp();
     }
 
-    const char *desc =
-        "webrtcbin name=webrtc stun-server=stun://stun.l.google.com:19302 "
-        "v4l2src device=/dev/video0 ! video/x-raw,width=640,height=480,framerate=20/1 ! "
-        "videoconvert ! tee name=vtee "
-        "vtee. ! queue ! vp8enc deadline=1 ! rtpvp8pay pt=96 ! "
-        "application/x-rtp,media=video,encoding-name=VP8,payload=96 ! queue ! webrtc.sink_0 "
-        "vtee. ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! "
-        "video/x-raw,format=RGBA ! appsink name=local_sink emit-signals=true max-buffers=1 drop=true sync=false "
-        "alsasrc device=plughw:1,0 ! audioconvert ! audioresample ! "
-        "opusenc ! rtpopuspay pt=111 ! "
-        "application/x-rtp,media=audio,encoding-name=OPUS,payload=111 ! queue ! webrtc.sink_1";
+    const QString videoDev = DeviceHelper::detectVideoDevice();
+    const QString micDev = DeviceHelper::detectCaptureDevice();
+
+    qDebug() << "[CALL] Video:" << videoDev
+             << "| Mic:" << (micDev.isEmpty() ? "none (dùng silence)" : micDev);
+
+    const QString audioSrc = micDev.isEmpty()
+                                 ? QStringLiteral("audiotestsrc is-live=true wave=silence")
+                                 : QStringLiteral("alsasrc device=%1").arg(micDev);
+
+    const QString descStr = QStringLiteral(
+                                "webrtcbin name=webrtc stun-server=stun://stun.l.google.com:19302 "
+                                "v4l2src device=%1 ! video/x-raw,width=640,height=480,framerate=20/1 ! "
+                                "videoconvert ! tee name=vtee "
+                                "vtee. ! queue ! vp8enc deadline=1 ! rtpvp8pay pt=96 ! "
+                                "application/x-rtp,media=video,encoding-name=VP8,payload=96 ! queue ! webrtc.sink_0 "
+                                "vtee. ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! "
+                                "video/x-raw,format=RGBA ! appsink name=local_sink emit-signals=true max-buffers=1 drop=true sync=false "
+                                "%2 ! audioconvert ! audioresample ! "
+                                "opusenc ! rtpopuspay pt=111 ! "
+                                "application/x-rtp,media=audio,encoding-name=OPUS,payload=111 ! queue ! webrtc.sink_1"
+                                ).arg(videoDev, audioSrc);
+
+    const QByteArray descUtf8 = descStr.toUtf8();
 
     GError *error = nullptr;
-    m_pipeline = gst_parse_launch(desc, &error);
+    m_pipeline = gst_parse_launch(descUtf8.constData(), &error);
 
     if (!m_pipeline || error) {
         QString errMsg = error ? QString::fromUtf8(error->message) : "Không tạo được pipeline";

@@ -54,6 +54,7 @@ qt_add_qml_module(apppi_webrtc_call
         SOURCES iphelper.h
         QML_FILES OptBrowserPage.qml
         SOURCES optbrowser.h
+        SOURCES devicehelper.h
 )
 
 target_link_libraries(apppi_webrtc_call
