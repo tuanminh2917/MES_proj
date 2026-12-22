@@ -104,6 +104,33 @@ float AiController::runInference(const QImage &rgbFrame) {
         return 0.0f;
     }
 
+    // Model SSD (TFLite_Detection_PostProcess) có 4 output:
+    //   0 = box [ymin, xmin, ymax, xmax], 1 = lớp, 2 = score, 3 = số box
+    // Score của người nằm ở output 2, KHÔNG phải output 0 (output 0 là tọa độ box).
+    if (m_interpreter->outputs().size() == 4) {
+        const TfLiteTensor *classes = m_interpreter->output_tensor(1);
+        const TfLiteTensor *scores = m_interpreter->output_tensor(2);
+        const TfLiteTensor *countTensor = m_interpreter->output_tensor(3);
+        if (classes->type != kTfLiteFloat32 || scores->type != kTfLiteFloat32 ||
+            countTensor->type != kTfLiteFloat32) {
+            return 0.0f;
+        }
+
+        const int maxBoxes = static_cast<int>(std::min(classes->bytes, scores->bytes) / sizeof(float));
+        const int count = std::min(static_cast<int>(countTensor->data.f[0]), maxBoxes);
+        const int personClass = 0; // Nhãn COCO: 0 = person
+
+        float best = 0.0f;
+        for (int i = 0; i < count; ++i) {
+            if (static_cast<int>(classes->data.f[i]) == personClass) {
+                best = std::max(best, scores->data.f[i]);
+            }
+        }
+        qDebug() << "[AI] SSD boxes:" << count << "personScore:" << best;
+        return best;
+    }
+
+    // Model phân loại: output là xác suất person ([1,1] hoặc [1,2] với index 1 là person)
     TfLiteTensor *output = m_interpreter->output_tensor(0);
     if (!output) return 0.0f;
 
