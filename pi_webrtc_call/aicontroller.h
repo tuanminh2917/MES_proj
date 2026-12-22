@@ -61,7 +61,7 @@ private:
     QElapsedTimer m_fpsTimer;
     bool m_isShowingCamera = false;
     bool m_isRunning = false;
-    float m_personThreshold = 0.6f; // Ngưỡng xác nhận có người (60%)
+    float m_personThreshold = 0.5f; // Ngưỡng xác nhận có người (50%)
     int m_hideDelayMs = 3000;       // 3 giây không có người thì tắt hiển thị
 
     bool m_continuousMode = false; // false = Chế độ tiết kiệm, true = Chế độ liên tục

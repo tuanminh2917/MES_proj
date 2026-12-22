@@ -44,7 +44,7 @@ Item {
             TextField {
                 id: modelPathInput
                 Layout.fillWidth: true
-                text: "/opt/models/lcnn_ssd_person_trained.tflite"
+                text: "/opt/models/ssd_mobilenet_v2_coco_quant_postprocess.tflite"
                 placeholderText: "Đường dẫn tới file .tflite trên Pi"
                 color: "#ffffff"
                 background: Rectangle {
