@@ -19,6 +19,8 @@
 #include <QFile>
 #include <QProcess>
 
+#include <QTextStream>
+
 #include "tensorflow/lite/model.h"
 #include "tensorflow/lite/interpreter.h"
 #include "tensorflow/lite/kernels/register.h"
@@ -74,7 +76,6 @@ bool AiController::loadModel(const QString &modelPath) {
 float AiController::runInference(const QImage &rgbFrame) {
     if (!m_interpreter) return 0.0f;
 
-    // Resize ảnh về đúng kích thước đầu vào của mô hình (ví dụ 224x224)
     QImage resized = rgbFrame.scaled(m_inputWidth, m_inputHeight,
                                      Qt::IgnoreAspectRatio,
                                      Qt::FastTransformation);
@@ -93,8 +94,8 @@ float AiController::runInference(const QImage &rgbFrame) {
         for (int y = 0; y < m_inputHeight; ++y) {
             const uchar *line = resized.constScanLine(y);
             for (int x = 0; x < m_inputWidth * m_inputChannels; ++x) {
-                // Chuẩn hóa [0..255] -> [0..1] (nếu model dùng MobileNetV2 [-1..1] thì đổi thành line[x]/127.5f - 1.0f)
-                *dst++ = line[x] / 255.0f;
+                // Nếu model MobileNetV2 dùng [-1..1]:
+                *dst++ = (line[x] / 127.5f) - 1.0f;
             }
         }
     }
@@ -103,20 +104,48 @@ float AiController::runInference(const QImage &rgbFrame) {
         return 0.0f;
     }
 
+    // Model SSD (TFLite_Detection_PostProcess) có 4 output:
+    //   0 = box [ymin, xmin, ymax, xmax], 1 = lớp, 2 = score, 3 = số box
+    // Score của người nằm ở output 2, KHÔNG phải output 0 (output 0 là tọa độ box).
+    if (m_interpreter->outputs().size() == 4) {
+        const TfLiteTensor *classes = m_interpreter->output_tensor(1);
+        const TfLiteTensor *scores = m_interpreter->output_tensor(2);
+        const TfLiteTensor *countTensor = m_interpreter->output_tensor(3);
+        if (classes->type != kTfLiteFloat32 || scores->type != kTfLiteFloat32 ||
+            countTensor->type != kTfLiteFloat32) {
+            return 0.0f;
+        }
+
+        const int maxBoxes = static_cast<int>(std::min(classes->bytes, scores->bytes) / sizeof(float));
+        const int count = std::min(static_cast<int>(countTensor->data.f[0]), maxBoxes);
+        const int personClass = 0; // Nhãn COCO: 0 = person
+
+        float best = 0.0f;
+        for (int i = 0; i < count; ++i) {
+            if (static_cast<int>(classes->data.f[i]) == personClass) {
+                best = std::max(best, scores->data.f[i]);
+            }
+        }
+        qDebug() << "[AI] SSD boxes:" << count << "personScore:" << best;
+        return best;
+    }
+
+    // Model phân loại: output là xác suất person ([1,1] hoặc [1,2] với index 1 là person)
     TfLiteTensor *output = m_interpreter->output_tensor(0);
     if (!output) return 0.0f;
 
-    // Giả sử output là xác suất person (scalar [1,1] hoặc softmax [1,2] với index 1 là person)
     int numElements = 1;
     for (int i = 0; i < output->dims->size; ++i) {
         numElements *= output->dims->data[i];
     }
 
     int personIdx = (numElements >= 2) ? 1 : 0;
-    if (output->type == kTfLiteUInt8) {
-        return (output->data.uint8[personIdx] - output->params.zero_point) * output->params.scale;
-    }
-    return output->data.f[personIdx];
+    float score = (output->type == kTfLiteUInt8)
+                      ? (output->data.uint8[personIdx] - output->params.zero_point) * output->params.scale
+                      : output->data.f[personIdx];
+
+    qDebug() << "[AI] numElements:" << numElements << "personScore:" << score;
+    return score;
 }
 
 void AiController::startDetection(const QString &modelPath) {
@@ -158,13 +187,6 @@ void AiController::startDetection(const QString &modelPath) {
     g_signal_connect(sink, "new-sample", G_CALLBACK(onNewSample), this);
     gst_object_unref(sink);
 
-    m_isShowingCamera = false;
-    m_lastPersonTimer.invalidate();
-    m_fpsTimer.start();
-    m_isRunning = true;
-
-    gst_element_set_state(m_pipeline, GST_STATE_PLAYING);
-
     m_isShowingCamera = m_continuousMode;
     m_lastPersonTimer.invalidate();
     m_fpsTimer.start();
@@ -175,9 +197,6 @@ void AiController::startDetection(const QString &modelPath) {
     emit statusChanged(m_continuousMode
                            ? "Chế độ liên tục: Luôn hiển thị camera"
                            : "Chế độ tiết kiệm: Đang quét ngầm (chờ phát hiện người)...");
-
-    emit cameraDisplayChanged(false); // Mặc định tắt hiển thị cho tới khi phát hiện người
-    emit statusChanged("Đang quét camera ngầm (chờ phát hiện người)...");
 }
 
 void AiController::stopDetection() {
@@ -225,21 +244,89 @@ void AiController::setContinuousMode(bool enabled) {
     }
 }
 
+static QString detectPlaybackDevice() {
+    QFile pcmFile(QStringLiteral("/proc/asound/pcm"));
+    if (!pcmFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return QString();
+    }
+
+    QString firstDevice;
+    QString preferredDevice;
+    QTextStream in(&pcmFile);
+
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        // Bỏ qua các thiết bị chỉ có thu âm (capture), ví dụ mic webcam
+        if (!line.contains(QLatin1String("playback"))) {
+            continue;
+        }
+
+        // Định dạng dòng: "01-00: USB Audio : USB Audio : playback 1 : capture 1"
+        const QString idPart = line.section(QLatin1Char(':'), 0, 0).trimmed();
+        const QStringList nums = idPart.split(QLatin1Char('-'));
+        if (nums.size() != 2) {
+            continue;
+        }
+
+        bool okCard = false, okDev = false;
+        const int card = nums[0].toInt(&okCard);
+        const int dev = nums[1].toInt(&okDev);
+        if (!okCard || !okDev) {
+            continue;
+        }
+
+        const QString alsaDev = QStringLiteral("plughw:%1,%2").arg(card).arg(dev);
+        if (firstDevice.isEmpty()) {
+            firstDevice = alsaDev;
+        }
+
+        // Ưu tiên tai nghe / USB Sound Card nếu đang cắm
+        if (preferredDevice.isEmpty() &&
+            (line.contains(QLatin1String("USB"), Qt::CaseInsensitive) ||
+             line.contains(QLatin1String("Headphone"), Qt::CaseInsensitive))) {
+            preferredDevice = alsaDev;
+        }
+    }
+
+    return preferredDevice.isEmpty() ? firstDevice : preferredDevice;
+}
+
 void AiController::playAlertSound(const QString &filePath) {
+    qDebug() << "[AUDIO] Bắt đầu playAlertSound:" << filePath;
+
     if (!QFile::exists(filePath)) {
         emit statusChanged("Không tìm thấy file âm thanh: " + filePath);
+        qDebug() << "[AUDIO] Không tìm thấy file:" << filePath;
         return;
     }
 
-    // Chạy bất đồng bộ (không block luồng QML), xuất ra thiết bị loa plughw:0,0
-    const bool started = QProcess::startDetached(
-        QStringLiteral("aplay"),
-        { QStringLiteral("-D"), QStringLiteral("plughw:0,0"), filePath }
-        );
+    const QString device = detectPlaybackDevice();
+    QStringList args = {
+        QStringLiteral("filesrc"), QStringLiteral("location=") + filePath,
+        QStringLiteral("!"), QStringLiteral("decodebin"),
+        QStringLiteral("!"), QStringLiteral("audioconvert"),
+        QStringLiteral("!"), QStringLiteral("audioresample"),
+        QStringLiteral("!")
+    };
 
-    if (!started) {
-        emit statusChanged("Không thể phát âm thanh bằng aplay");
+    if (!device.isEmpty()) {
+        qDebug() << "[AUDIO] Tự chọn thiết bị:" << device;
+        args << QStringLiteral("alsasink") << QStringLiteral("device=") + device;
+    } else {
+        qDebug() << "[AUDIO] Không dò được ALSA card, dùng autoaudiosink";
+        args << QStringLiteral("autoaudiosink");
     }
+
+    auto *proc = new QProcess(this);
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [proc](int code, QProcess::ExitStatus) {
+                if (code != 0) {
+                    qDebug() << "[AUDIO] Lỗi gst-launch:" << proc->readAllStandardError();
+                }
+                proc->deleteLater();
+            });
+
+    proc->start(QStringLiteral("gst-launch-1.0"), args);
 }
 
 GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
@@ -271,11 +358,34 @@ GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
             QImage frame(map.data, width, height, stride, QImage::Format_RGB888);
 
             QMutexLocker locker(&self->m_inferMutex);
+            static QElapsedTimer throttleTimer;
+            static QList<bool> recentHits;
+            const qint64 chuKyMs = 500;
+            const int soFrameXet = 3;
+            const int soFrameCan = 2;
+
+            if (throttleTimer.isValid() && throttleTimer.elapsed() < chuKyMs) {
+                gst_buffer_unmap(buffer, &map);
+                gst_sample_unref(sample);
+                return GST_FLOW_OK;
+            }
+            throttleTimer.restart();
+
             qint64 startMs = self->m_fpsTimer.elapsed();
             float personScore = self->runInference(frame);
             double elapsedMs = std::max<qint64>(1, self->m_fpsTimer.elapsed() - startMs);
             double fps = 1000.0 / elapsedMs;
-            bool detected = (personScore >= self->m_personThreshold);
+
+            bool rawDetected = (personScore >= self->m_personThreshold);
+            recentHits.append(rawDetected);
+            while (recentHits.size() > soFrameXet) {
+                recentHits.removeFirst();
+            }
+            int hitCount = 0;
+            for (bool h : recentHits) {
+                if (h) ++hitCount;
+            }
+            bool detected = (hitCount >= soFrameCan);
 
             QVariantList detections;
             QString summary;
@@ -286,7 +396,7 @@ GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
                 self->m_isShowingCamera = true;
 
                 if (self->m_provider) {
-                    self->m_provider->setFrame(frame);
+                    self->m_provider->setFrame(frame.copy());
                 }
 
                 summary = detected
@@ -307,7 +417,7 @@ GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
                 self->m_isShowingCamera = true;
 
                 if (self->m_provider) {
-                    self->m_provider->setFrame(frame);
+                    self->m_provider->setFrame(frame.copy());
                 }
 
                 summary = QString("[Tiết kiệm] Phát hiện NGƯỜI (%1%)").arg(qRound(personScore * 100));
@@ -340,7 +450,7 @@ GstFlowReturn AiController::onNewSample(GstElement *sink, gpointer user_data) {
                         }, Qt::QueuedConnection);
                     } else {
                         if (self->m_provider) {
-                            self->m_provider->setFrame(frame);
+                            self->m_provider->setFrame(frame.copy());
                         }
                         double remainSec = (self->m_hideDelayMs - idleMs) / 1000.0;
                         summary = QString("[Tiết kiệm] Không thấy người (tắt sau %1s)").arg(remainSec, 0, 'f', 1);
