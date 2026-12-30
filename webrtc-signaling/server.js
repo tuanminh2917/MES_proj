@@ -1,3 +1,4 @@
+// server.js
 const WebSocket = require("ws");
 const os = require("os");
 const wss = new WebSocket.Server({ port: 8080 });
