@@ -19,6 +19,12 @@ class RemoteImageProvider;
 class AiController : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool continuousMode READ continuousMode WRITE setContinuousMode NOTIFY continuousModeChanged) // Kiểm tra chế độ
+
+    // Trong class AiController (public:)
+    Q_PROPERTY(QVariantList videoDevices READ videoDevices NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList audioOutputDevices READ audioOutputDevices NOTIFY devicesChanged)
+    Q_PROPERTY(QString selectedVideoDevice READ selectedVideoDevice WRITE setSelectedVideoDevice NOTIFY selectedDevicesChanged)
+    Q_PROPERTY(QString selectedAudioOutput READ selectedAudioOutput WRITE setSelectedAudioOutput NOTIFY selectedDevicesChanged)
 public:
     explicit AiController(RemoteImageProvider *provider, QObject *parent = nullptr);
     ~AiController() override;
@@ -30,6 +36,15 @@ public:
     Q_INVOKABLE void setContinuousMode(bool enabled);
     Q_INVOKABLE void playAlertSound(const QString &filePath = QStringLiteral("/opt/sounds/alert.wav"));
 
+    QVariantList videoDevices() const { return m_videoDevices; }
+    QVariantList audioOutputDevices() const { return m_audioOutputDevices; }
+    QString selectedVideoDevice() const { return m_selectedVideoDevice; }
+    QString selectedAudioOutput() const { return m_selectedAudioOutput; }
+
+    Q_INVOKABLE void refreshDevices();
+    Q_INVOKABLE void setSelectedVideoDevice(const QString &device);
+    Q_INVOKABLE void setSelectedAudioOutput(const QString &device);
+
 signals:
     void statusChanged(const QString &msg);
     void frameUpdated();
@@ -40,6 +55,9 @@ signals:
     void detectionStarting();
     // Chuyển chế độ
     void continuousModeChanged(bool enabled);
+
+    void devicesChanged();
+    void selectedDevicesChanged();
 
 private:
     static GstFlowReturn onNewSample(GstElement *sink, gpointer user_data);
@@ -65,6 +83,11 @@ private:
     int m_hideDelayMs = 3000;       // 3 giây không có người thì tắt hiển thị
 
     bool m_continuousMode = false; // false = Chế độ tiết kiệm, true = Chế độ liên tục
+
+    QVariantList m_videoDevices;
+    QVariantList m_audioOutputDevices;
+    QString m_selectedVideoDevice = QStringLiteral("/dev/video0");
+    QString m_selectedAudioOutput; // rỗng = tự dò hoặc fakesink
 
     QString m_smtpHost = QStringLiteral("smtp.gmail.com");
     quint16 m_smtpPort = 465;

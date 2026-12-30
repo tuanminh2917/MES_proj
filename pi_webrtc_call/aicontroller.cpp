@@ -1,5 +1,6 @@
 #include "aicontroller.h"
 #include "callcontroller.h" // Để dùng RemoteImageProvider
+#include "devicehelper.h"
 
 #include <gst/app/gstappsink.h>
 #include <QMetaObject>
@@ -28,10 +29,45 @@
 AiController::AiController(RemoteImageProvider *provider, QObject *parent)
     : QObject(parent), m_provider(provider) {
     gst_init(nullptr, nullptr);
+    refreshDevices();
 }
 
 AiController::~AiController() {
     stopDetection();
+}
+
+void AiController::refreshDevices() {
+    m_videoDevices = DeviceHelper::listVideoDevices();
+    m_audioOutputDevices = DeviceHelper::listPlaybackDevices();
+
+    // Nếu camera đang chọn không còn trong danh sách, tự chọn thiết bị đầu tiên
+    bool videoFound = false;
+    for (const QVariant &v : m_videoDevices) {
+        if (v.toMap().value("value").toString() == m_selectedVideoDevice) {
+            videoFound = true;
+            break;
+        }
+    }
+    if (!videoFound && !m_videoDevices.isEmpty()) {
+        m_selectedVideoDevice = m_videoDevices.first().toMap().value("value").toString();
+    }
+
+    emit devicesChanged();
+    emit selectedDevicesChanged();
+}
+
+void AiController::setSelectedVideoDevice(const QString &device) {
+    if (m_selectedVideoDevice == device)
+        return;
+    m_selectedVideoDevice = device;
+    emit selectedDevicesChanged();
+}
+
+void AiController::setSelectedAudioOutput(const QString &device) {
+    if (m_selectedAudioOutput == device)
+        return;
+    m_selectedAudioOutput = device;
+    emit selectedDevicesChanged();
 }
 
 bool AiController::loadModel(const QString &modelPath) {
@@ -160,15 +196,22 @@ void AiController::startDetection(const QString &modelPath) {
         return;
     }
 
-    // Mở camera xuất RGB vào appsink (max-buffers=1 drop=true để không bị trễ frame)
-    const char *desc =
-        "v4l2src device=/dev/video0 ! "
-        "video/x-raw,width=640,height=480,framerate=15/1 ! "
-        "videoconvert ! video/x-raw,format=RGB ! "
-        "appsink name=aisink emit-signals=true max-buffers=1 drop=true sync=false";
+    const QString videoDev = m_selectedVideoDevice.isEmpty()
+                                 ? QStringLiteral("/dev/video0")
+                                 : m_selectedVideoDevice;
+
+    const QString desc = QStringLiteral(
+                             "v4l2src device=%1 ! "
+                             "video/x-raw,width=640,height=480,framerate=15/1 ! "
+                             "videoconvert ! video/x-raw,format=RGB ! "
+                             "appsink name=aisink emit-signals=true max-buffers=1 drop=true sync=false")
+                             .arg(videoDev);
+
+    qDebug() << "[AI] Video device:" << videoDev;
 
     GError *error = nullptr;
-    m_pipeline = gst_parse_launch(desc, &error);
+    m_pipeline = gst_parse_launch(desc.toUtf8().constData(), &error);
+
     if (!m_pipeline || error) {
         QString errMsg = error ? QString::fromUtf8(error->message) : "Không tạo được pipeline AI";
         if (error) g_error_free(error);
@@ -300,7 +343,11 @@ void AiController::playAlertSound(const QString &filePath) {
         return;
     }
 
-    const QString device = detectPlaybackDevice();
+    const QString device = m_selectedAudioOutput.isEmpty()
+                               ? detectPlaybackDevice()
+                               : m_selectedAudioOutput;
+    qDebug() << "[AUDIO] Thiết bị phát:" << (device.isEmpty() ? "autoaudiosink" : device);
+
     QStringList args = {
         QStringLiteral("filesrc"), QStringLiteral("location=") + filePath,
         QStringLiteral("!"), QStringLiteral("decodebin"),

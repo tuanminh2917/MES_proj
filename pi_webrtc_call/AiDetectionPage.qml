@@ -115,6 +115,48 @@ Item {
             Item { Layout.fillWidth: true }
         }
 
+        // Hàng chọn thiết bị đầu vào (Camera) và đầu ra (Loa cảnh báo)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Label {
+                        text: "Camera:"
+                        font.pixelSize: 13
+                        color: "#8b949e"
+                    }
+
+                    ComboBox {
+                        id: aiVideoCombo
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: root.controller.videoDevices
+                        onActivated: root.controller.setSelectedVideoDevice(currentValue)
+                    }
+
+                    Label {
+                        text: "Loa:"
+                        font.pixelSize: 13
+                        color: "#8b949e"
+                    }
+
+                    ComboBox {
+                        id: aiSpeakerCombo
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: root.controller.audioOutputDevices
+                        onActivated: root.controller.setSelectedAudioOutput(currentValue)
+                    }
+
+                    Button {
+                        text: "Làm mới"
+                        font.pixelSize: 13
+                        onClicked: root.controller.refreshDevices()
+                    }
+                }
+
         // Khung hiển thị camera + lớp phủ bounding box
         Rectangle {
             Layout.fillWidth: true
@@ -178,22 +220,22 @@ Item {
         }
 
         // Thanh hiển thị tóm tắt kết quả suy luận
-        Rectangle {
-            Layout.fillWidth: true
-            height: 44
-            color: "#161b22"
-            border.color: "#30363d"
-            radius: 6
+        // Rectangle {
+        //     Layout.fillWidth: true
+        //     height: 44
+        //     color: "#161b22"
+        //     border.color: "#30363d"
+        //     radius: 6
 
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: 12
-                text: "Kết quả mô hình: " + root.lastSummary
-                font.pixelSize: 15
-                color: "#e6edf3"
-            }
-        }
+        //     Label {
+        //         anchors.verticalCenter: parent.verticalCenter
+        //         anchors.left: parent.left
+        //         anchors.leftMargin: 12
+        //         text: "Kết quả mô hình: " + root.lastSummary
+        //         font.pixelSize: 15
+        //         color: "#e6edf3"
+        //     }
+        // }
 
         // Thanh hiển thị tóm tắt kết quả suy luận + nút gửi Email
                 Rectangle {
@@ -259,4 +301,10 @@ Item {
             }
         }
     }
+
+    Component.onCompleted: {
+            root.controller.refreshDevices()
+            aiVideoCombo.currentIndex = aiVideoCombo.indexOfValue(root.controller.selectedVideoDevice)
+            aiSpeakerCombo.currentIndex = aiSpeakerCombo.indexOfValue(root.controller.selectedAudioOutput)
+        }
 }
