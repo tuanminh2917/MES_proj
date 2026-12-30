@@ -22,6 +22,7 @@ QImage RemoteImageProvider::requestImage(const QString &, QSize *size, const QSi
     return out;
 }
 
+// gọi gst_init(), kết nối toàn bộ signal từ m_signaling sang slot/lambda cập nhật trạng thái và xử lý SDP/ICE.
 callcontroller::callcontroller(RemoteImageProvider *provider,
                                RemoteImageProvider *localProvider,
                                QObject *parent)
@@ -55,6 +56,7 @@ callcontroller::~callcontroller() {
     hangUp();
 }
 
+// cập nhật status và gọi m_signaling.connectToServer(url).
 void callcontroller::connectSignaling(const QString &url) {
     emit statusChanged("Đang kết nối WS: " + url);
     m_signaling.connectToServer(url);
@@ -136,7 +138,7 @@ GstFlowReturn callcontroller::onNewLocalSample(GstElement *sink, gpointer user_d
     gst_sample_unref(sample);
     return GST_FLOW_OK;
 }
-
+// Đọc media và encoding-name trong caps của pad mới để dựng động nhánh fakesink (aux), alsasink (audio), hoặc appsink (video).
 void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_data) {
     Q_UNUSED(webrtc);
     auto *self = static_cast<callcontroller *>(user_data);
@@ -264,6 +266,7 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
     }
 }
 
+// tạo SDP offer
 void callcontroller::onNegotiationNeeded(GstElement *webrtc, gpointer user_data) {
     auto *self = static_cast<callcontroller *>(user_data);
     GstPromise *promise = gst_promise_new_with_change_func(
@@ -355,13 +358,14 @@ void callcontroller::onSdpReceived(const QString &type, const QString &sdpStr) {
     }
 }
 
+// chuyển về Qt main thread và gọi m_signaling.sendIce(...).
 void callcontroller::onIceReceived(int sdpMLineIndex, const QString &candidate) {
     if (!m_webrtc) return;
     g_signal_emit_by_name(m_webrtc, "add-ice-candidate",
                           static_cast<guint>(sdpMLineIndex),
                           candidate.toUtf8().constData());
 }
-
+// phát callStarting(), dọn pipeline cũ nếu có, dựng pipeline TX + local preview
 void callcontroller::startCall() {
     emit callStarting(); // phát tín hiệu
     if (m_pipeline) {
@@ -432,6 +436,7 @@ void callcontroller::startCall() {
     emit statusChanged("Đang gọi...");
 }
 
+// chuyển m_pipeline về GST_STATE_NULL
 void callcontroller::hangUp() {
     if (m_pipeline) {
         gst_element_set_state(m_pipeline, GST_STATE_NULL);

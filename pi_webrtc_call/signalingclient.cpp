@@ -2,6 +2,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+// nối QWebSocket::connected / disconnected ra signal tương ứng,
+// và nối textMessageReceived vào lambda parse JSON để phân loại type ("offer", "answer", "ice", "call_request").
 signalingclient::signalingclient(QObject *parent) : QObject(parent) {
     connect(&m_socket, &QWebSocket::connected, this, &signalingclient::connected);
     connect(&m_socket, &QWebSocket::disconnected, this, &signalingclient::disconnected);
