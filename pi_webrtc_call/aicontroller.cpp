@@ -22,6 +22,13 @@
 
 #include <QTextStream>
 
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QDateTime>
+
 #include "tensorflow/lite/model.h"
 #include "tensorflow/lite/interpreter.h"
 #include "tensorflow/lite/kernels/register.h"
@@ -527,115 +534,139 @@ void AiController::sendEmailAlert(const QString &message) {
         return;
     }
 
-    auto *socket = new QSslSocket(this);
-    auto *step = new int(0);
-    auto *buffer = new QByteArray();
+    const QString serverIp = qEnvironmentVariable("IP_SERVER").trimmed();
+    auto *nam = new QNetworkAccessManager(this);
+    const QUrl configUrl = serverIp.isEmpty()
+                               ? QUrl()
+                               : QUrl(QStringLiteral("http://%1:8000/config.json").arg(serverIp));
+    QNetworkReply *reply = nam->get(QNetworkRequest(configUrl));
 
-    emit statusChanged("Đang gửi email cảnh báo...");
-
-    connect(socket, &QSslSocket::errorOccurred, this, [this, socket, step, buffer](QAbstractSocket::SocketError) {
-        emit statusChanged("Gửi email thất bại: " + socket->errorString());
-        socket->deleteLater();
-        delete step;
-        delete buffer;
-    });
-
-    connect(socket, &QSslSocket::readyRead, this, [this, socket, step, buffer, message]() {
-        *buffer += socket->readAll();
-        if (!buffer->endsWith("\r\n"))
-            return;
-
-        const QByteArray resp = *buffer;
-        buffer->clear();
-
-        auto sendLine = [socket](const QByteArray &line) {
-            socket->write(line + "\r\n");
-        };
-
-        // Lỗi SMTP (4xx hoặc 5xx)
-        if (resp.startsWith('4') || resp.startsWith('5')) {
-            emit statusChanged("Lỗi SMTP: " + QString::fromUtf8(resp.trimmed()));
-            socket->disconnectFromHost();
-            return;
+    connect(reply, &QNetworkReply::finished, this, [this, nam, reply, message]() {
+        QString peerUrl;
+        if (reply->error() == QNetworkReply::NoError) {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            if (doc.isObject()) {
+                peerUrl = doc.object().value("web_url").toString();
+            }
+        } else {
+            qDebug() << "[EMAIL] Không tải được config.json:" << reply->errorString();
         }
+        reply->deleteLater();
+        nam->deleteLater();
 
-        switch (*step) {
-        case 0: // Chờ 220 -> gửi EHLO
-            if (resp.startsWith("220")) {
-                sendLine("EHLO localhost");
-                *step = 1;
-            }
-            break;
-        case 1: // Chờ 250 cuối cùng -> AUTH LOGIN
-            if (resp.contains("250 ")) {
-                sendLine("AUTH LOGIN");
-                *step = 2;
-            }
-            break;
-        case 2: // Chờ 334 -> gửi email base64
-            if (resp.startsWith("334")) {
-                sendLine(m_smtpUser.toUtf8().toBase64());
-                *step = 3;
-            }
-            break;
-        case 3: // Chờ 334 -> gửi App Password base64
-            if (resp.startsWith("334")) {
-                QString cleanPass = m_smtpPass;
-                cleanPass.remove(' ');
-                sendLine(cleanPass.toUtf8().toBase64());
-                *step = 4;
-            }
-            break;
-        case 4: // Chờ 235 (đăng nhập OK) -> MAIL FROM
-            if (resp.startsWith("235")) {
-                sendLine("MAIL FROM:<" + m_smtpUser.toUtf8() + ">");
-                *step = 5;
-            }
-            break;
-        case 5: // Chờ 250 -> RCPT TO
-            if (resp.startsWith("250")) {
-                sendLine("RCPT TO:<" + m_targetEmail.toUtf8() + ">");
-                *step = 6;
-            }
-            break;
-        case 6: // Chờ 250 -> DATA
-            if (resp.startsWith("250")) {
-                sendLine("DATA");
-                *step = 7;
-            }
-            break;
-        case 7: // Chờ 354 -> gửi nội dung email
-            if (resp.startsWith("354")) {
-                const QString subjectUtf8 = QString::fromUtf8("Cảnh báo chuông cửa Raspberry Pi");
-                const QByteArray encodedSubject = "=?UTF-8?B?" + subjectUtf8.toUtf8().toBase64() + "?=";
-                const QString timestamp = QDateTime::currentDateTime().toString("dd/MM/yyyy HH:mm:ss");
+        // Gửi email SMTP với biến peerUrl vừa lấy được
+        auto *socket = new QSslSocket(this);
+        auto *step = new int(0);
+        auto *buffer = new QByteArray();
 
-                QByteArray emailData;
-                emailData += "From: <" + m_smtpUser.toUtf8() + ">\r\n";
-                emailData += "To: <" + m_targetEmail.toUtf8() + ">\r\n";
-                emailData += "Subject: " + encodedSubject + "\r\n";
-                emailData += "MIME-Version: 1.0\r\n";
-                emailData += "Content-Type: text/plain; charset=UTF-8\r\n\r\n";
-                emailData += message.toUtf8() + "\r\n";
-                emailData += "Thời gian: " + timestamp.toUtf8() + "\r\n";
-                emailData += ".\r\n";
+        emit statusChanged("Đang gửi email cảnh báo...");
 
-                socket->write(emailData);
-                *step = 8;
-            }
-            break;
-        case 8: // Chờ 250 -> hoàn tất & QUIT
-            if (resp.startsWith("250")) {
-                emit statusChanged("Đã gửi email cảnh báo thành công!");
-                sendLine("QUIT");
+        connect(socket, &QSslSocket::errorOccurred, this, [this, socket, step, buffer](QAbstractSocket::SocketError) {
+            emit statusChanged("Gửi email thất bại: " + socket->errorString());
+            socket->deleteLater();
+            delete step;
+            delete buffer;
+        });
+
+        connect(socket, &QSslSocket::readyRead, this, [this, socket, step, buffer, message, peerUrl]() {
+            *buffer += socket->readAll();
+            if (!buffer->endsWith("\r\n"))
+                return;
+
+            const QByteArray resp = *buffer;
+            buffer->clear();
+
+            auto sendLine = [socket](const QByteArray &line) {
+                socket->write(line + "\r\n");
+            };
+
+            if (resp.startsWith('4') || resp.startsWith('5')) {
+                emit statusChanged("Lỗi SMTP: " + QString::fromUtf8(resp.trimmed()));
                 socket->disconnectFromHost();
-                socket->deleteLater();
-                delete step;
-                delete buffer;
+                return;
             }
-            break;
-        }
-    });
 
-    socket->connectToHostEncrypted(m_smtpHost, m_smtpPort);
+            switch (*step) {
+            case 0: // Chờ 220 -> gửi EHLO
+                if (resp.startsWith("220")) {
+                    sendLine("EHLO localhost");
+                    *step = 1;
+                }
+                break;
+            case 1: // Chờ 250 cuối cùng -> AUTH LOGIN
+                if (resp.contains("250 ")) {
+                    sendLine("AUTH LOGIN");
+                    *step = 2;
+                }
+                break;
+            case 2: // Chờ 334 -> gửi email base64
+                if (resp.startsWith("334")) {
+                    sendLine(m_smtpUser.toUtf8().toBase64());
+                    *step = 3;
+                }
+                break;
+            case 3: // Chờ 334 -> gửi App Password base64
+                if (resp.startsWith("334")) {
+                    QString cleanPass = m_smtpPass;
+                    cleanPass.remove(' ');
+                    sendLine(cleanPass.toUtf8().toBase64());
+                    *step = 4;
+                }
+                break;
+            case 4: // Chờ 235 -> MAIL FROM
+                if (resp.startsWith("235")) {
+                    sendLine("MAIL FROM:<" + m_smtpUser.toUtf8() + ">");
+                    *step = 5;
+                }
+                break;
+            case 5: // Chờ 250 -> RCPT TO
+                if (resp.startsWith("250")) {
+                    sendLine("RCPT TO:<" + m_targetEmail.toUtf8() + ">");
+                    *step = 6;
+                }
+                break;
+            case 6: // Chờ 250 -> DATA
+                if (resp.startsWith("250")) {
+                    sendLine("DATA");
+                    *step = 7;
+                }
+                break;
+            case 7: // Chờ 354 -> gửi nội dung email
+                if (resp.startsWith("354")) {
+                    const QString subjectUtf8 = QString::fromUtf8("Cảnh báo chuông cửa Raspberry Pi");
+                    const QByteArray encodedSubject = "=?UTF-8?B?" + subjectUtf8.toUtf8().toBase64() + "?=";
+                    const QString timestamp = QDateTime::currentDateTime().toString("dd/MM/yyyy HH:mm:ss");
+
+                    QByteArray emailData;
+                    emailData += "From: <" + m_smtpUser.toUtf8() + ">\r\n";
+                    emailData += "To: <" + m_targetEmail.toUtf8() + ">\r\n";
+                    emailData += "Subject: " + encodedSubject + "\r\n";
+                    emailData += "MIME-Version: 1.0\r\n";
+                    emailData += "Content-Type: text/plain; charset=UTF-8\r\n\r\n";
+                    emailData += message.toUtf8() + "\r\n";
+                    if (!peerUrl.isEmpty()) {
+                        emailData += "Mở cuộc gọi: " + peerUrl.toUtf8() + "\r\n";
+                    }
+                    emailData += "Thời gian: " + timestamp.toUtf8() + "\r\n";
+                    emailData += ".\r\n";
+
+                    socket->write(emailData);
+                    *step = 8;
+                }
+                break;
+            case 8: // Chờ 250 -> hoàn tất & QUIT
+                if (resp.startsWith("250")) {
+                    emit statusChanged("Đã gửi email cảnh báo thành công!");
+                    sendLine("QUIT");
+                    socket->disconnectFromHost();
+                    socket->deleteLater();
+                    delete step;
+                    delete buffer;
+                }
+                break;
+            }
+        });
+
+        socket->connectToHostEncrypted(m_smtpHost, m_smtpPort);
+    });
 }

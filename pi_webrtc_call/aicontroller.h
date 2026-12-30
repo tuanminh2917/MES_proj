@@ -12,6 +12,9 @@
 #include <gst/gst.h>
 #include <memory>
 #include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 // Forward declaration từ callcontroller.h
 class RemoteImageProvider;

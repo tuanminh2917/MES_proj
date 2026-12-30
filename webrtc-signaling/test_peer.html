@@ -1,3 +1,4 @@
+<!--test_peer.html-->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -26,8 +27,18 @@
   <pre id="log"></pre>
 
   <script>
-    const host = window.location.hostname || '127.0.0.1';
-    document.getElementById('wsUrl').value = `ws://${host}:8080`;
+  fetch('config.json?t=' + Date.now())
+    .then(r => r.json())
+    .then(cfg => {
+      if (cfg.ws_url) {
+        document.getElementById('wsUrl').value = cfg.ws_url;
+        log('Đã tự tải WS URL: ' + cfg.ws_url);
+      }
+    })
+    .catch(() => {
+      const host = window.location.hostname || '127.0.0.1';
+      document.getElementById('wsUrl').value = `ws://${host}:8080`;
+    });
 
     let ws, pc, localStream, remoteStream;
     const remoteVideo = document.getElementById('remoteVideo');
