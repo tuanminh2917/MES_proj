@@ -79,6 +79,8 @@ private:
     void onSdpReceived(const QString &type, const QString &sdp);
     void onIceReceived(int sdpMLineIndex, const QString &candidate);
 
+    guint m_busWatchId = 0;
+
     QVariantList m_videoInputDevices;
     QVariantList m_audioInputDevices;
     QVariantList m_audioOutputDevices;

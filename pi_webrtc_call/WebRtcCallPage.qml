@@ -163,9 +163,16 @@ Item {
             spacing: 12
 
             Button {
+                id: startCallBtn
                 text: "Bắt đầu gọi"
                 enabled: root.controller.callRequestPending
-                onClicked: root.controller.startCall()
+                hoverEnabled: enabled
+                opacity: enabled ? 1.0 : 0.45
+                onClicked: {
+                    console.log("[UI] before startCall, pending =", root.controller.callRequestPending)
+                    root.controller.startCall()
+                    console.log("[UI] after startCall, pending =", root.controller.callRequestPending)
+                }
             }
 
             Button {

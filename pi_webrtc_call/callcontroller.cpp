@@ -363,7 +363,7 @@ void callcontroller::onNegotiationNeeded(GstElement *webrtc, gpointer user_data)
 
 void callcontroller::onIceCandidate(GstElement *, guint mline_index, gchar *candidate, gpointer user_data) {
     auto *self = static_cast<callcontroller *>(user_data);
-    if (candidate) {
+    if (candidate && candidate[0] != '\0') {
         int index = static_cast<int>(mline_index);
         QString candStr = QString::fromUtf8(candidate);
 
@@ -434,6 +434,7 @@ void callcontroller::onIceReceived(int sdpMLineIndex, const QString &candidate) 
 }
 // phát callStarting(), dọn pipeline cũ nếu có, dựng pipeline TX + local preview
 void callcontroller::startCall() {
+    clearCallRequest(); // sau khi bấm bắt đầu gọi, khóa nút cho tới khi có pop-up cuộc gọi mới
     emit callStarting(); // phát tín hiệu
     if (m_pipeline) {
         hangUp();
@@ -497,7 +498,7 @@ void callcontroller::startCall() {
     g_signal_connect(m_webrtc, "pad-added", G_CALLBACK(onPadAdded), this);
 
     GstBus *bus = gst_element_get_bus(m_pipeline);
-    gst_bus_add_watch(bus, +[](GstBus *, GstMessage *msg, gpointer data) -> gboolean {
+    m_busWatchId = gst_bus_add_watch(bus, +[](GstBus *, GstMessage *msg, gpointer data) -> gboolean {
         auto *ctrl = static_cast<callcontroller *>(data);
         if (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_ERROR) {
             GError *err = nullptr;
@@ -506,6 +507,7 @@ void callcontroller::startCall() {
             QString errStr = QString("%1 (%2)")
                                  .arg(err ? QString::fromUtf8(err->message) : "Unknown error")
                                  .arg(dbg ? QString::fromUtf8(dbg).section('\n', 0, 1) : "");
+            qDebug() << "[GST ERROR]" << errStr;
             QMetaObject::invokeMethod(ctrl, [ctrl, errStr]() {
                 emit ctrl->statusChanged("Lỗi GStreamer: " + errStr);
             }, Qt::QueuedConnection);
@@ -522,12 +524,22 @@ void callcontroller::startCall() {
 
 // chuyển m_pipeline về GST_STATE_NULL
 void callcontroller::hangUp() {
+    if (m_busWatchId != 0) {
+        g_source_remove(m_busWatchId);
+        m_busWatchId = 0;
+    }
+
     if (m_pipeline) {
         gst_element_set_state(m_pipeline, GST_STATE_NULL);
+        // Đợi pipeline giải phóng xong v4l2src / alsasrc trước khi hủy
+        gst_element_get_state(m_pipeline, nullptr, nullptr, GST_CLOCK_TIME_NONE);
+
         if (m_webrtc) {
+            g_signal_handlers_disconnect_by_data(m_webrtc, this);
             gst_object_unref(m_webrtc);
             m_webrtc = nullptr;
         }
+
         gst_object_unref(m_pipeline);
         m_pipeline = nullptr;
     }
