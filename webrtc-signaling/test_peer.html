@@ -19,7 +19,8 @@
     <button id="btnRequestCall" onclick="requestCall()">Yêu cầu cuộc gọi</button>
   </div>
   <div>
-    <video id="remoteVideo" autoplay playsinline controls></video>
+    <!-- Thêm muted để trình duyệt không chặn autoplay -->
+    <video id="remoteVideo" autoplay playsinline controls muted></video>
     <video id="localVideo" autoplay playsinline muted></video>
   </div>
   <pre id="log"></pre>
@@ -28,22 +29,59 @@
     const host = window.location.hostname || '127.0.0.1';
     document.getElementById('wsUrl').value = `ws://${host}:8080`;
 
-    let ws, pc, localStream;
+    let ws, pc, localStream, remoteStream;
+    const remoteVideo = document.getElementById('remoteVideo');
     const logEl = document.getElementById('log');
     const log = (msg) => { logEl.textContent += msg + '\n'; logEl.scrollTop = logEl.scrollHeight; };
 
+    function safePlayRemoteVideo() {
+      if (!remoteVideo.srcObject) return;
+      if (remoteVideo.paused) {
+        remoteVideo.play().catch(err => {
+          // Bỏ qua AbortError khi trình duyệt tự hủy lượt play cũ do vừa gán srcObject mới
+          if (err.name !== 'AbortError') {
+            log('Không tự phát được video: ' + err.message);
+          }
+        });
+      }
+    }
+
     function createPeerConnection() {
+      // Dọn sạch kết nối WebRTC cũ trước khi tạo kết nối mới
+      if (pc) {
+        pc.ontrack = null;
+        pc.onicecandidate = null;
+        pc.onconnectionstatechange = null;
+        pc.close();
+        pc = null;
+      }
+
+      // Reset thẻ video trước khi gắn stream của cuộc gọi mới
+      remoteVideo.pause();
+      remoteVideo.srcObject = null;
+
       pc = new RTCPeerConnection({
         iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
       });
+
+      // Tạo 1 MediaStream cố định để gom cả video và audio từ Pi
+      remoteStream = new MediaStream();
+      remoteVideo.srcObject = remoteStream;
+      remoteVideo.onloadedmetadata = () => safePlayRemoteVideo();
 
       if (localStream) {
         localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
       }
 
       pc.ontrack = (event) => {
-        log('Đã nhận luồng media từ Raspberry Pi!');
-        document.getElementById('remoteVideo').srcObject = event.streams[0];
+        log(`Đã nhận track [${event.track.kind}] từ Raspberry Pi!`);
+        if (!remoteStream.getTracks().includes(event.track)) {
+          remoteStream.addTrack(event.track);
+        }
+        // Chỉ gọi play() khi đã có track video
+        if (event.track.kind === 'video') {
+          safePlayRemoteVideo();
+        }
       };
 
       pc.onicecandidate = (event) => {
@@ -56,7 +94,12 @@
         }
       };
 
-      pc.onconnectionstatechange = () => log('Trạng thái WebRTC: ' + pc.connectionState);
+      pc.onconnectionstatechange = () => {
+        log('Trạng thái WebRTC: ' + pc.connectionState);
+        if (pc.connectionState === 'connected') {
+          safePlayRemoteVideo();
+        }
+      };
     }
 
     function connectWS() {
@@ -74,7 +117,10 @@
         const msg = JSON.parse(raw);
 
         if (msg.type === 'offer') {
-          if (!pc) createPeerConnection();
+          // Luôn tạo lại pc mới mỗi khi board gửi offer mới
+          // (xử lý cả gọi lại sau khi ngắt lẫn khi đổi nguồn trên board)
+          createPeerConnection();
+
           const sdpText = msg.sdp || msg.data;
           await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: sdpText }));
           const answer = await pc.createAnswer();
@@ -85,7 +131,18 @@
             sdp: answer.sdp
           }));
           log('Đã gửi SDP Answer về Raspberry Pi!');
-        } else if (msg.type === 'ice' || msg.type === 'candidate') {
+        } 
+        
+        else if (msg.type === 'answer') {
+          // Nhận SDP Answer từ Pi khi test_peer chủ động renegotiate (bật cam giữa chừng)
+          const sdpText = msg.sdp || msg.data;
+          if (pc && pc.signalingState === 'have-local-offer') {
+            await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: sdpText }));
+            log('Đã nhận SDP Answer từ Raspberry Pi (renegotiation hoàn tất)!');
+          }
+        }
+
+        else if (msg.type === 'ice' || msg.type === 'candidate') {
           const candStr = msg.candidate || (msg.ice && msg.ice.candidate);
           const mline = msg.sdpMLineIndex ?? msg.mlineindex ?? (msg.ice && msg.ice.sdpMLineIndex) ?? 0;
           if (candStr && pc) {
@@ -104,23 +161,49 @@
     async function startLocalCam() {
       try {
         localStream = await navigator.mediaDevices.getUserMedia({
-          video: true,
+          video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 15 } },
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
         });
         document.getElementById('localVideo').srcObject = localStream;
-        log("Đã bật webcam và micro trên Host.");
+        log('Đã bật webcam và micro trên Host.');
+
+        if (pc) {
+          let addedNewTrack = false;
+          const senders = pc.getSenders();
+
+          localStream.getTracks().forEach(track => {
+            const exists = senders.some(s => s.track && s.track.kind === track.kind);
+            if (!exists) {
+              pc.addTrack(track, localStream);
+              addedNewTrack = true;
+            }
+          });
+
+          // Nếu đã vào cuộc gọi (đã có remoteDescription), chủ động gửi offer mới để Pi nhận track
+          if (addedNewTrack && pc.remoteDescription && pc.signalingState === 'stable') {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({
+                type: 'offer',
+                sdp: offer.sdp
+              }));
+              log('Đã gửi SDP Offer mới để bật camera/micro giữa cuộc gọi!');
+            }
+          }
+        }
       } catch (err) {
-        log("Lỗi mở camera/micro Host: " + err.message);
+        log('Lỗi mở camera/micro Host: ' + err.message);
       }
     }
 
     function requestCall() {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "call_request" }));
-    } else {
-        alert("Chưa kết nối tới signaling server!");
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'call_request' }));
+      } else {
+        alert('Chưa kết nối tới signaling server!');
+      }
     }
-}
   </script>
 </body>
 </html>

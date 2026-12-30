@@ -8,6 +8,14 @@ Item {
     required property var controller
     property int localFrameId: 0
 
+    function findDeviceIndex(list, value) {
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].value === value)
+                return i
+        }
+        return list.length > 0 ? 0 : -1
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
@@ -40,6 +48,71 @@ Item {
             Button {
                 text: "Kết nối WS"
                 onClicked: root.controller.connectSignaling(wsUrlInput.text)
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label {
+                    text: "Video vào"
+                    color: "#c9d1d9"
+                    font.pixelSize: 12
+                }
+                ComboBox {
+                    id: videoInputCombo
+                    Layout.fillWidth: true
+                    model: root.controller.videoInputDevices
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: root.findDeviceIndex(root.controller.videoInputDevices,
+                                                       root.controller.selectedVideoDevice)
+                    onActivated: root.controller.selectedVideoDevice = currentValue
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label {
+                    text: "Âm thanh vào (Mic)"
+                    color: "#c9d1d9"
+                    font.pixelSize: 12
+                }
+                ComboBox {
+                    id: audioInputCombo
+                    Layout.fillWidth: true
+                    model: root.controller.audioInputDevices
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: root.findDeviceIndex(root.controller.audioInputDevices,
+                                                       root.controller.selectedAudioInput)
+                    onActivated: root.controller.selectedAudioInput = currentValue
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label {
+                    text: "Âm thanh ra (Loa)"
+                    color: "#c9d1d9"
+                    font.pixelSize: 12
+                }
+                ComboBox {
+                    id: audioOutputCombo
+                    Layout.fillWidth: true
+                    model: root.controller.audioOutputDevices
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: root.findDeviceIndex(root.controller.audioOutputDevices,
+                                                       root.controller.selectedAudioOutput)
+                    onActivated: root.controller.selectedAudioOutput = currentValue
+                }
             }
         }
 
@@ -87,12 +160,29 @@ Item {
         }
 
         RowLayout {
-            spacing: 16
+            spacing: 12
 
             Button {
+                id: startCallBtn
                 text: "Bắt đầu gọi"
                 enabled: root.controller.callRequestPending
-                onClicked: root.controller.startCall(wsUrlInput.text)
+                hoverEnabled: enabled
+                opacity: enabled ? 1.0 : 0.45
+                onClicked: {
+                    console.log("[UI] before startCall, pending =", root.controller.callRequestPending)
+                    root.controller.startCall()
+                    console.log("[UI] after startCall, pending =", root.controller.callRequestPending)
+                }
+            }
+
+            Button {
+                text: "Refresh nguồn"
+                onClicked: root.controller.refreshDevices()
+            }
+
+            Button {
+                text: "Cập nhật cuộc gọi"
+                onClicked: root.controller.applyDeviceChanges()
             }
 
             Button {

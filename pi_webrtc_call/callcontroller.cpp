@@ -1,8 +1,10 @@
 #include "callcontroller.h"
+#include "devicehelper.h"
 #include <gst/app/gstappsink.h>
 #include <gst/sdp/sdp.h>
 #include <QMetaObject>
 #include <QFile>
+#include <QDebug>
 
 RemoteImageProvider::RemoteImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image) {}
@@ -34,6 +36,7 @@ callcontroller::callcontroller(RemoteImageProvider *provider,
 {
 
     gst_init(nullptr, nullptr);
+    refreshDevices();
 
     connect(&m_signaling, &signalingclient::connected, this, [this]() {
         emit statusChanged("Đã kết nối Signaling WebSocket");
@@ -68,6 +71,61 @@ void callcontroller::clearCallRequest() {
 
     m_callRequestPending = false;
     emit callRequestPendingChanged(false);
+}
+
+void callcontroller::setSelectedVideoDevice(const QString &dev) {
+    if (m_selectedVideoDevice == dev) return;
+    m_selectedVideoDevice = dev;
+    emit selectedDevicesChanged();
+}
+
+void callcontroller::setSelectedAudioInput(const QString &dev) {
+    if (m_selectedAudioInput == dev) return;
+    m_selectedAudioInput = dev;
+    emit selectedDevicesChanged();
+}
+
+void callcontroller::setSelectedAudioOutput(const QString &dev) {
+    if (m_selectedAudioOutput == dev) return;
+    m_selectedAudioOutput = dev;
+    emit selectedDevicesChanged();
+}
+
+void callcontroller::refreshDevices() {
+    auto containsValue = [](const QVariantList &list, const QString &val) {
+        for (const QVariant &item : list) {
+            if (item.toMap().value(QStringLiteral("value")).toString() == val) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    m_videoInputDevices = DeviceHelper::listVideoDevices();
+    m_audioInputDevices = DeviceHelper::listCaptureDevices();
+    m_audioOutputDevices = DeviceHelper::listPlaybackDevices();
+
+    if (!m_videoInputDevices.isEmpty() && !containsValue(m_videoInputDevices, m_selectedVideoDevice)) {
+        m_selectedVideoDevice = m_videoInputDevices.first().toMap().value(QStringLiteral("value")).toString();
+    }
+    if (!m_audioInputDevices.isEmpty() && !containsValue(m_audioInputDevices, m_selectedAudioInput)) {
+        m_selectedAudioInput = m_audioInputDevices.first().toMap().value(QStringLiteral("value")).toString();
+    }
+    if (!m_audioOutputDevices.isEmpty() && !containsValue(m_audioOutputDevices, m_selectedAudioOutput)) {
+        m_selectedAudioOutput = m_audioOutputDevices.first().toMap().value(QStringLiteral("value")).toString();
+    }
+
+    emit devicesChanged();
+    emit selectedDevicesChanged();
+}
+
+void callcontroller::applyDeviceChanges() {
+    if (m_pipeline) {
+        emit statusChanged("Đang áp dụng nguồn thiết bị mới lên cuộc gọi...");
+        startCall();
+    } else {
+        emit statusChanged("Đã lưu cấu hình thiết bị (sẽ áp dụng khi bắt đầu gọi)");
+    }
 }
 
 GstFlowReturn callcontroller::onNewSample(GstElement *sink, gpointer user_data) {
@@ -181,17 +239,26 @@ void callcontroller::onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_d
         return;
     }
 
-    // 2. [MỚI] Luồng âm thanh (Opus) từ trình duyệt -> Loa màn hình HDMI (plughw:0,0)
+    // 2. [MỚI] Luồng âm thanh (Opus) từ trình duyệt -> Loa theo thiết bị người dùng chọn
     if (media && g_strcmp0(media, "audio") == 0) {
         if (caps) gst_caps_unref(caps);
         GstElement *adepay = gst_element_factory_make("rtpopusdepay", nullptr);
         GstElement *adec = gst_element_factory_make("opusdec", nullptr);
         GstElement *aconv = gst_element_factory_make("audioconvert", nullptr);
         GstElement *aresample = gst_element_factory_make("audioresample", nullptr);
-        GstElement *asink = gst_element_factory_make("alsasink", nullptr);
+
+        const QString playDev = self->m_selectedAudioOutput;
+        qDebug() << "[CALL] Speaker:" << (playDev.isEmpty() ? "autoaudiosink" : playDev);
+
+        GstElement *asink = playDev.isEmpty()
+                                ? gst_element_factory_make("autoaudiosink", nullptr)
+                                : gst_element_factory_make("alsasink", nullptr);
 
         if (targetBin && adepay && adec && aconv && aresample && asink) {
-            g_object_set(asink, "device", "plughw:0,0", "sync", FALSE, nullptr);
+            if (!playDev.isEmpty()) {
+                g_object_set(asink, "device", playDev.toUtf8().constData(), nullptr);
+            }
+            g_object_set(asink, "sync", FALSE, nullptr);
             gst_bin_add_many(targetBin, adepay, adec, aconv, aresample, asink, nullptr);
             if (gst_element_link_many(adepay, adec, aconv, aresample, asink, nullptr)) {
                 gst_element_sync_state_with_parent(asink);
@@ -296,7 +363,7 @@ void callcontroller::onNegotiationNeeded(GstElement *webrtc, gpointer user_data)
 
 void callcontroller::onIceCandidate(GstElement *, guint mline_index, gchar *candidate, gpointer user_data) {
     auto *self = static_cast<callcontroller *>(user_data);
-    if (candidate) {
+    if (candidate && candidate[0] != '\0') {
         int index = static_cast<int>(mline_index);
         QString candStr = QString::fromUtf8(candidate);
 
@@ -367,25 +434,43 @@ void callcontroller::onIceReceived(int sdpMLineIndex, const QString &candidate) 
 }
 // phát callStarting(), dọn pipeline cũ nếu có, dựng pipeline TX + local preview
 void callcontroller::startCall() {
+    clearCallRequest(); // sau khi bấm bắt đầu gọi, khóa nút cho tới khi có pop-up cuộc gọi mới
     emit callStarting(); // phát tín hiệu
     if (m_pipeline) {
         hangUp();
     }
 
-    const char *desc =
-        "webrtcbin name=webrtc stun-server=stun://stun.l.google.com:19302 "
-        "v4l2src device=/dev/video0 ! video/x-raw,width=640,height=480,framerate=20/1 ! "
-        "videoconvert ! tee name=vtee "
-        "vtee. ! queue ! vp8enc deadline=1 ! rtpvp8pay pt=96 ! "
-        "application/x-rtp,media=video,encoding-name=VP8,payload=96 ! queue ! webrtc.sink_0 "
-        "vtee. ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! "
-        "video/x-raw,format=RGBA ! appsink name=local_sink emit-signals=true max-buffers=1 drop=true sync=false "
-        "alsasrc device=plughw:1,0 ! audioconvert ! audioresample ! "
-        "opusenc ! rtpopuspay pt=111 ! "
-        "application/x-rtp,media=audio,encoding-name=OPUS,payload=111 ! queue ! webrtc.sink_1";
+    const QString videoDev = m_selectedVideoDevice.isEmpty()
+                                 ? QStringLiteral("/dev/video0")
+                                 : m_selectedVideoDevice;
+    const QString micDev = m_selectedAudioInput;
+
+    qDebug() << "[CALL] Video:" << videoDev
+             << "| Mic:" << (micDev.isEmpty() ? "none (dùng silence)" : micDev)
+             << "| Speaker:" << (m_selectedAudioOutput.isEmpty() ? "autoaudiosink" : m_selectedAudioOutput);
+
+    const QString audioSrc = micDev.isEmpty()
+                                 ? QStringLiteral("audiotestsrc is-live=true wave=silence")
+                                 : QStringLiteral("alsasrc device=%1").arg(micDev);
+
+    const QString descStr = QStringLiteral(
+                                "webrtcbin name=webrtc stun-server=stun://stun.l.google.com:19302 "
+                                "v4l2src device=%1 ! videoconvert ! videoscale ! videorate ! "
+                                "video/x-raw,width=640,height=480,framerate=15/1 ! tee name=vtee "
+                                "vtee. ! queue max-size-buffers=2 leaky=downstream ! "
+                                "vp8enc deadline=1 cpu-used=6 keyframe-max-dist=20 ! rtpvp8pay pt=96 ! "
+                                "application/x-rtp,media=video,encoding-name=VP8,payload=96 ! queue ! webrtc.sink_0 "
+                                "vtee. ! queue max-size-buffers=1 leaky=downstream ! videoconvert ! "
+                                "video/x-raw,format=RGBA ! appsink name=local_sink emit-signals=true max-buffers=1 drop=true sync=false "
+                                "%2 ! audioconvert ! audioresample ! "
+                                "opusenc ! rtpopuspay pt=111 ! "
+                                "application/x-rtp,media=audio,encoding-name=OPUS,payload=111 ! queue ! webrtc.sink_1"
+                                ).arg(videoDev, audioSrc);
+
+    const QByteArray descUtf8 = descStr.toUtf8();
 
     GError *error = nullptr;
-    m_pipeline = gst_parse_launch(desc, &error);
+    m_pipeline = gst_parse_launch(descUtf8.constData(), &error);
 
     if (!m_pipeline || error) {
         QString errMsg = error ? QString::fromUtf8(error->message) : "Không tạo được pipeline";
@@ -413,7 +498,7 @@ void callcontroller::startCall() {
     g_signal_connect(m_webrtc, "pad-added", G_CALLBACK(onPadAdded), this);
 
     GstBus *bus = gst_element_get_bus(m_pipeline);
-    gst_bus_add_watch(bus, +[](GstBus *, GstMessage *msg, gpointer data) -> gboolean {
+    m_busWatchId = gst_bus_add_watch(bus, +[](GstBus *, GstMessage *msg, gpointer data) -> gboolean {
         auto *ctrl = static_cast<callcontroller *>(data);
         if (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_ERROR) {
             GError *err = nullptr;
@@ -422,6 +507,7 @@ void callcontroller::startCall() {
             QString errStr = QString("%1 (%2)")
                                  .arg(err ? QString::fromUtf8(err->message) : "Unknown error")
                                  .arg(dbg ? QString::fromUtf8(dbg).section('\n', 0, 1) : "");
+            qDebug() << "[GST ERROR]" << errStr;
             QMetaObject::invokeMethod(ctrl, [ctrl, errStr]() {
                 emit ctrl->statusChanged("Lỗi GStreamer: " + errStr);
             }, Qt::QueuedConnection);
@@ -438,12 +524,22 @@ void callcontroller::startCall() {
 
 // chuyển m_pipeline về GST_STATE_NULL
 void callcontroller::hangUp() {
+    if (m_busWatchId != 0) {
+        g_source_remove(m_busWatchId);
+        m_busWatchId = 0;
+    }
+
     if (m_pipeline) {
         gst_element_set_state(m_pipeline, GST_STATE_NULL);
+        // Đợi pipeline giải phóng xong v4l2src / alsasrc trước khi hủy
+        gst_element_get_state(m_pipeline, nullptr, nullptr, GST_CLOCK_TIME_NONE);
+
         if (m_webrtc) {
+            g_signal_handlers_disconnect_by_data(m_webrtc, this);
             gst_object_unref(m_webrtc);
             m_webrtc = nullptr;
         }
+
         gst_object_unref(m_pipeline);
         m_pipeline = nullptr;
     }
