@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QMutex>
 #include <QQuickImageProvider>
+#include <QVariantList>
 #include <gst/gst.h>
 #include <gst/webrtc/webrtc.h>
 #include "signalingclient.h"
@@ -21,6 +22,14 @@ private:
 class callcontroller : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool callRequestPending READ callRequestPending NOTIFY callRequestPendingChanged)
+
+    Q_PROPERTY(QVariantList videoInputDevices READ videoInputDevices NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList audioInputDevices READ audioInputDevices NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList audioOutputDevices READ audioOutputDevices NOTIFY devicesChanged)
+
+    Q_PROPERTY(QString selectedVideoDevice READ selectedVideoDevice WRITE setSelectedVideoDevice NOTIFY selectedDevicesChanged)
+    Q_PROPERTY(QString selectedAudioInput READ selectedAudioInput WRITE setSelectedAudioInput NOTIFY selectedDevicesChanged)
+    Q_PROPERTY(QString selectedAudioOutput READ selectedAudioOutput WRITE setSelectedAudioOutput NOTIFY selectedDevicesChanged)
 public:
     explicit callcontroller(RemoteImageProvider *provider,
                             RemoteImageProvider *localProvider = nullptr,
@@ -34,6 +43,21 @@ public:
     bool callRequestPending() const { return m_callRequestPending; }
     Q_INVOKABLE void clearCallRequest();
 
+    QVariantList videoInputDevices() const { return m_videoInputDevices; }
+    QVariantList audioInputDevices() const { return m_audioInputDevices; }
+    QVariantList audioOutputDevices() const { return m_audioOutputDevices; }
+
+    QString selectedVideoDevice() const { return m_selectedVideoDevice; }
+    QString selectedAudioInput() const { return m_selectedAudioInput; }
+    QString selectedAudioOutput() const { return m_selectedAudioOutput; }
+
+    void setSelectedVideoDevice(const QString &dev);
+    void setSelectedAudioInput(const QString &dev);
+    void setSelectedAudioOutput(const QString &dev);
+
+    Q_INVOKABLE void refreshDevices();
+    Q_INVOKABLE void applyDeviceChanges();
+
 signals:
     void statusChanged(const QString &msg);
     void remoteFrameUpdated();
@@ -43,6 +67,8 @@ signals:
     void callRequestPendingChanged(bool pending);
     void incomingCallPopupRequested();
 
+    void devicesChanged();
+    void selectedDevicesChanged();
 private:
     static GstFlowReturn onNewSample(GstElement *sink, gpointer user_data);
     static void onPadAdded(GstElement *webrtc, GstPad *pad, gpointer user_data);
@@ -52,6 +78,14 @@ private:
 
     void onSdpReceived(const QString &type, const QString &sdp);
     void onIceReceived(int sdpMLineIndex, const QString &candidate);
+
+    QVariantList m_videoInputDevices;
+    QVariantList m_audioInputDevices;
+    QVariantList m_audioOutputDevices;
+
+    QString m_selectedVideoDevice;
+    QString m_selectedAudioInput;
+    QString m_selectedAudioOutput;
 
     RemoteImageProvider *m_provider; // lưu frame video remote (nhận từ peer).
     RemoteImageProvider *m_localProvider = nullptr;// lưu frame camera local (ô PiP góc phải dưới).
