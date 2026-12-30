@@ -26,7 +26,7 @@ public:
                             RemoteImageProvider *localProvider = nullptr,
                             QObject *parent = nullptr);
     ~callcontroller() override;
-
+    // Q_INVOKABLE: Cho phép gọi trực tiếp từ QML
     Q_INVOKABLE void connectSignaling(const QString &url);
     Q_INVOKABLE void startCall();
     Q_INVOKABLE void hangUp();
@@ -53,11 +53,11 @@ private:
     void onSdpReceived(const QString &type, const QString &sdp);
     void onIceReceived(int sdpMLineIndex, const QString &candidate);
 
-    RemoteImageProvider *m_provider;
-    RemoteImageProvider *m_localProvider = nullptr;
+    RemoteImageProvider *m_provider; // lưu frame video remote (nhận từ peer).
+    RemoteImageProvider *m_localProvider = nullptr;// lưu frame camera local (ô PiP góc phải dưới).
     signalingclient m_signaling;
-    GstElement *m_pipeline = nullptr;
-    GstElement *m_webrtc = nullptr;
+    GstElement *m_pipeline = nullptr;  // con trỏ tới GStreamer pipeline chính.
+    GstElement *m_webrtc = nullptr; // con trỏ tới element webrtcbin (name=webrtc).
 
-    bool m_callRequestPending = false;
+    bool m_callRequestPending = false; // cờ đánh dấu đang có yêu cầu cuộc gọi đến.
 };
